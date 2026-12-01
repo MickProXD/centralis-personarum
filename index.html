@@ -951,19 +951,30 @@ select.form-input option{background:var(--bg2)}
         <div style="font-size:11px;color:var(--text2);line-height:1.6;margin-bottom:12px">
           Tu solicitud será revisada por <strong>Dirección</strong> (o por tu Gerente Operativo si eres operativo de campo). Al enviarla recibirás un <strong>código de seguimiento</strong>: guárdalo, con él desbloquearás tu contraseña de un solo uso cuando te aprueben.
         </div>
-        <label class="form-lbl req">Tipo de cuenta</label>
-        <select class="form-input" id="sol-tipo" style="margin-bottom:10px">
-          <option value="operativo">Operativo de campo (chofer, ayudante)</option>
-          <option value="otro">Otro puesto</option>
+        <label class="form-lbl req">¿Cuál de estas opciones es el área a la que perteneces?</label>
+        <select class="form-input" id="sol-rama" style="margin-bottom:10px" onchange="solActualizarPuesto()">
+          <option value="">Elige una opción…</option>
+          <option value="operativo">Operativo</option>
+          <option value="operativo_administrativo">Operativo administrativo</option>
+          <option value="administrativo">Administrativo</option>
+          <option value="rh">RH</option>
         </select>
+        <div id="sol-puesto-wrap" style="display:none">
+          <label class="form-lbl req" id="sol-puesto-lbl">¿Cuál es tu puesto?</label>
+          <select class="form-input" id="sol-puesto" style="margin-bottom:10px" onchange="solActualizarDeterminante()"></select>
+        </div>
+        <div id="sol-determinante-wrap" style="display:none">
+          <label class="form-lbl" id="sol-determinante-lbl">Una pregunta más</label>
+          <select class="form-input" id="sol-determinante" style="margin-bottom:10px"></select>
+        </div>
         <label class="form-lbl req">Nombre completo</label>
         <input class="form-input" id="sol-nombre" style="margin-bottom:10px">
         <label class="form-lbl req">Correo institucional</label>
         <input class="form-input" type="email" id="sol-correo" placeholder="Correo institucional" style="margin-bottom:10px">
         <label class="form-lbl req">Usuario deseado</label>
         <input class="form-input" id="sol-usuario" placeholder="Ej. jgarcia" autocomplete="off" style="margin-bottom:10px">
-        <label class="form-lbl req">¿Cuál es tu puesto y funciones?</label>
-        <textarea class="form-input" id="sol-funciones" rows="2" placeholder="Ej. Supervisor de rutas zona norte" style="margin-bottom:6px"></textarea>
+        <label class="form-lbl">Notas adicionales (opcional)</label>
+        <textarea class="form-input" id="sol-funciones" rows="2" placeholder="Algo más que quieras que sepa quien te aprueba" style="margin-bottom:6px"></textarea>
         <div class="form-err" id="err-solicitud" style="margin-bottom:8px">—</div>
         <div class="form-ok" id="ok-solicitud" style="display:none;color:var(--green);font-size:11px;margin-bottom:8px;line-height:1.6">✓ Solicitud enviada. Cuando te aprueben, entra a «Ya me aprobaron mi cuenta» y escribe este código:
           <div id="sol-codigo" style="font-family:monospace;font-size:22px;letter-spacing:4px;text-align:center;color:var(--text);background:var(--surface);border:1px dashed var(--green);border-radius:8px;padding:10px;margin-top:8px;user-select:all">—</div>
@@ -1022,6 +1033,24 @@ select.form-input option{background:var(--bg2)}
       <select class="form-input" id="bv-bionave" style="margin-bottom:10px"></select>
       <label class="form-lbl req">Funciones principales</label>
       <textarea class="form-input" id="bv-funciones" rows="3" placeholder="Describe brevemente tus funciones del día a día"></textarea>
+      <div id="bv-ramas-wrap" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+        <label class="form-lbl req">¿Cuál de estas opciones es el área a la que perteneces?</label>
+        <select class="form-input" id="bv-rama" style="margin-bottom:10px" onchange="solActualizarPuesto('bv')">
+          <option value="">Elige una opción…</option>
+          <option value="operativo">Operativo</option>
+          <option value="operativo_administrativo">Operativo administrativo</option>
+          <option value="administrativo">Administrativo</option>
+          <option value="rh">RH</option>
+        </select>
+        <div id="bv-puesto-wrap" style="display:none">
+          <label class="form-lbl req">¿Cuál es tu puesto?</label>
+          <select class="form-input" id="bv-puesto" style="margin-bottom:10px" onchange="solActualizarDeterminante('bv')"></select>
+        </div>
+        <div id="bv-determinante-wrap" style="display:none">
+          <label class="form-lbl" id="bv-determinante-lbl">Una pregunta más</label>
+          <select class="form-input" id="bv-determinante" style="margin-bottom:10px"></select>
+        </div>
+      </div>
       <div style="font-size:9.5px;color:var(--text3);line-height:1.6;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         Este sistema registra métricas de uso operativo (acciones ejecutadas por módulo y tiempo de ejecución) con el propósito de identificar áreas de mejora en la eficiencia del sistema. No se registra contenido introducido por el usuario, dirección IP, ni ubicación geográfica. El acceso a estos registros está restringido exclusivamente a Dirección.
       </div>
@@ -2599,6 +2628,7 @@ select.form-input option{background:var(--bg2)}
             <option value="administracion">Gerente Administrativo</option>
             <option value="administrativo">Administrativo (solo lectura)</option>
             <option value="chofer">Operativo (campo)</option>
+            <option value="limpieza">Limpieza / mantenimiento de instalaciones</option>
             <option value="she">SHE (Seguridad y Ambiente)</option>
         <option value="rh">Recursos Humanos</option>
         <option value="direccion_ceo">Dirección / CEO</option>
@@ -2606,7 +2636,7 @@ select.form-input option{background:var(--bg2)}
       <div id="ep-extra" style="margin-bottom:10px">
         <div id="ep-admtvo" style="display:none">
           <label class="form-lbl req">Área del Administrativo</label>
-          <select class="form-input" id="ep-areaadm" style="margin-bottom:10px"><option value="finanzas">Administración · Control de gastos</option><option value="operativa">Administración operativa</option></select>
+          <select class="form-input" id="ep-areaadm" style="margin-bottom:10px"><option value="administrativa">Área administrativa</option><option value="ventas">Ventas</option><option value="finanzas">Finanzas</option><option value="gobierno">Gobierno</option><option value="operativa">Administración operativa (anterior)</option></select>
           <label class="form-lbl">Gerente Administrativo asignado</label>
           <select class="form-input" id="ep-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
@@ -2663,6 +2693,7 @@ select.form-input option{background:var(--bg2)}
             <option value="administracion">Gerente Administrativo</option>
             <option value="administrativo">Administrativo (solo lectura)</option>
             <option value="chofer">Operativo (campo)</option>
+            <option value="limpieza">Limpieza / mantenimiento de instalaciones</option>
             <option value="she">SHE (Seguridad y Ambiente)</option>
         <option value="rh">Recursos Humanos</option>
         <option value="direccion_ceo">Dirección / CEO</option>
@@ -2670,7 +2701,7 @@ select.form-input option{background:var(--bg2)}
       <div id="aps-extra" style="margin-bottom:10px">
         <div id="aps-admtvo" style="display:none">
           <label class="form-lbl req">Área del Administrativo</label>
-          <select class="form-input" id="aps-areaadm" style="margin-bottom:10px"><option value="finanzas">Administración · Control de gastos</option><option value="operativa">Administración operativa</option></select>
+          <select class="form-input" id="aps-areaadm" style="margin-bottom:10px"><option value="administrativa">Área administrativa</option><option value="ventas">Ventas</option><option value="finanzas">Finanzas</option><option value="gobierno">Gobierno</option><option value="operativa">Administración operativa (anterior)</option></select>
           <label class="form-lbl">Gerente Administrativo asignado</label>
           <select class="form-input" id="aps-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
@@ -2734,6 +2765,7 @@ select.form-input option{background:var(--bg2)}
             <option value="administracion">Gerente Administrativo</option>
             <option value="administrativo">Administrativo (solo lectura)</option>
             <option value="chofer">Operativo (campo)</option>
+            <option value="limpieza">Limpieza / mantenimiento de instalaciones</option>
             <option value="she">SHE (Seguridad y Ambiente)</option>
             <option value="rh">Recursos Humanos</option>
             <option value="direccion_ceo">Dirección / CEO</option>
@@ -2743,7 +2775,7 @@ select.form-input option{background:var(--bg2)}
       <div id="au-extra" style="margin-bottom:10px">
         <div id="au-admtvo" style="display:none">
           <label class="form-lbl req">Área del Administrativo</label>
-          <select class="form-input" id="au-areaadm" style="margin-bottom:10px"><option value="finanzas">Administración · Control de gastos</option><option value="operativa">Administración operativa</option></select>
+          <select class="form-input" id="au-areaadm" style="margin-bottom:10px"><option value="administrativa">Área administrativa</option><option value="ventas">Ventas</option><option value="finanzas">Finanzas</option><option value="gobierno">Gobierno</option><option value="operativa">Administración operativa (anterior)</option></select>
           <label class="form-lbl">Gerente Administrativo asignado</label>
           <select class="form-input" id="au-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
@@ -4746,30 +4778,94 @@ async function resetCanjear(){
   document.getElementById('login-pass').focus();
 }
 
+// Ramas administrativas (1 dic 2026): el área se deriva de estas 3 preguntas, no de una descripción libre.
+// Dirección nunca es opción aquí — esas cuentas se crean solas.
+const SOL_PUESTOS_POR_RAMA = {
+  operativo: [ ['ayudante_general','Ayudante general'], ['operador','Operador (chofer)'], ['mantenimiento_instalaciones','Mantenimiento de instalaciones / limpieza'] ],
+  operativo_administrativo: [ ['gerente_operativo','Gerente operativo'], ['mecanico','Mecánico'], ['she','SHE (Seguridad, Higiene y Medio Ambiente)'] ],
+  administrativo: [ ['area_administrativa','Área administrativa'], ['ventas','Ventas'], ['finanzas','Finanzas'], ['gobierno','Gobierno'], ['monitoreo','Monitoreo'] ],
+  rh: []
+};
+const SOL_DETERMINANTES_POR_PUESTO = {
+  ayudante_general: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
+  operador: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
+  mantenimiento_instalaciones: { lbl:'¿Cuál de las dos?', ops:[ ['limpieza','Limpieza'], ['mantenimiento_general','Mantenimiento general de instalaciones'] ] },
+  gerente_operativo: { lbl:'¿Cuántas sedes vas a supervisar?', ops:[ ['una_sede','Una sede'], ['varias_sedes','Varias sedes'] ] },
+  mecanico: { lbl:'¿Qué tipo de mantenimiento realizas?', ops:[ ['preventivo','Preventivo'], ['correctivo','Correctivo'], ['ambos','Ambos'] ] },
+  she: { lbl:'¿Área de enfoque?', ops:[ ['seguridad','Seguridad'], ['higiene','Higiene'], ['medio_ambiente','Medio ambiente'] ] }
+};
+// Etiquetas y mapeo rama/puesto → role (+area_admin) para el modal de aprobación (RH/Dirección/Gerente Operativo)
+const RAMA_LABEL = { operativo:'Operativo', operativo_administrativo:'Operativo administrativo', administrativo:'Administrativo', rh:'RH' };
+function puestoLabel(rama, puesto){ const f = (SOL_PUESTOS_POR_RAMA[rama]||[]).find(x=>x[0]===puesto); return f ? f[1] : puesto; }
+function determinanteLabel(puesto, det){ const d = SOL_DETERMINANTES_POR_PUESTO[puesto]; const f = d?.ops.find(x=>x[0]===det); return f ? f[1] : det; }
+function ramaPuestoARole(rama, puesto){
+  if (rama === 'rh') return { role:'rh' };
+  if (rama === 'operativo'){
+    if (puesto === 'mantenimiento_instalaciones') return { role:'limpieza' };
+    if (puesto === 'ayudante_general' || puesto === 'operador') return { role:'chofer' };
+  }
+  if (rama === 'operativo_administrativo'){
+    if (puesto === 'gerente_operativo') return { role:'supervisor' };
+    if (puesto === 'mecanico') return { role:'mantenimiento' };
+    if (puesto === 'she') return { role:'she' };
+  }
+  if (rama === 'administrativo'){
+    if (puesto === 'monitoreo') return { role:'monitoreo' };
+    const mapaArea = { area_administrativa:'administrativa', ventas:'ventas', finanzas:'finanzas', gobierno:'gobierno' };
+    if (mapaArea[puesto]) return { role:'administrativo', area_admin: mapaArea[puesto] };
+  }
+  return null;
+}
+function solActualizarPuesto(p){
+  p = p || 'sol';
+  const rama = document.getElementById(p+'-rama').value;
+  const wrap = document.getElementById(p+'-puesto-wrap'), sel = document.getElementById(p+'-puesto');
+  const ops = SOL_PUESTOS_POR_RAMA[rama] || [];
+  if (!rama || !ops.length){ wrap.style.display = 'none'; sel.innerHTML = ''; solActualizarDeterminante(p); return; }
+  wrap.style.display = '';
+  sel.innerHTML = '<option value="">Elige una opción…</option>' + ops.map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  solActualizarDeterminante(p);
+}
+function solActualizarDeterminante(p){
+  p = p || 'sol';
+  const puesto = document.getElementById(p+'-puesto').value;
+  const wrap = document.getElementById(p+'-determinante-wrap'), sel = document.getElementById(p+'-determinante');
+  const d = SOL_DETERMINANTES_POR_PUESTO[puesto];
+  if (!d){ wrap.style.display = 'none'; sel.innerHTML = ''; return; }
+  wrap.style.display = '';
+  document.getElementById(p+'-determinante-lbl').textContent = d.lbl;
+  sel.innerHTML = '<option value="">Elige una opción…</option>' + d.ops.map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+}
+
 async function enviarSolicitudCuenta(){
   const nombre = document.getElementById('sol-nombre').value.trim();
   const correo = document.getElementById('sol-correo').value.trim().toLowerCase();
   const usuario = document.getElementById('sol-usuario').value.trim().toLowerCase();
   const funciones = document.getElementById('sol-funciones').value.trim();
-  const tipo = document.getElementById('sol-tipo').value;
+  const rama = document.getElementById('sol-rama').value;
+  const puesto = document.getElementById('sol-puesto').value;
+  const determinante = document.getElementById('sol-determinante').value;
+  const tipo = (rama === 'operativo' || rama === 'operativo_administrativo') ? 'operativo' : 'otro';
   const err = document.getElementById('err-solicitud');
   const okEl = document.getElementById('ok-solicitud');
   err.classList.remove('show'); okEl.style.display='none';
   const fail = msg => { err.textContent = msg; err.classList.add('show'); };
+  if (!rama) return fail('Elige a cuál área perteneces');
+  if ((SOL_PUESTOS_POR_RAMA[rama] || []).length && !puesto) return fail('Elige tu puesto');
   if (!nombre) return fail('Escribe tu nombre completo');
   if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fail('Escribe un correo institucional válido');
   if (!usuario || usuario.length < 3) return fail('Usuario: mínimo 3 caracteres');
   if (!/^[a-z0-9._-]+$/.test(usuario)) return fail('Usuario: solo minúsculas, números, punto, guion');
-  if (!funciones) return fail('Describe brevemente tu puesto y funciones');
 
   const btn = document.getElementById('sol-btn');
   btn.disabled = true; btn.textContent = 'Enviando...';
   const { data, error } = await sb.functions.invoke('solicitar-cuenta', {
-    body: { nombre, correo, usuario, funciones, tipo_cuenta: document.getElementById('sol-tipo').value, ts: await tsToken() }
+    body: { nombre, correo, usuario, funciones, rama, puesto, determinante, tipo_cuenta: tipo, ts: await tsToken() }
   });
   btn.disabled = false; btn.textContent = 'Enviar solicitud';
   if (error || data?.error) return fail(data?.error || error.message);
   ['sol-nombre','sol-correo','sol-usuario','sol-funciones'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('sol-rama').value = ''; solActualizarPuesto();
   document.getElementById('sol-codigo').textContent = data?.codigo || '—';
   document.getElementById('sol-avisa').innerHTML = '<strong>Avisa a tu superior</strong> ' + (tipo === 'operativo' ? '(tu Gerente Operativo)' : '(Dirección)') + ' que ya enviaste tu solicitud, para que te apruebe la cuenta. Hasta que la apruebe no podrás desbloquear tu contraseña.';
   okEl.style.display = 'block';
@@ -5395,6 +5491,13 @@ async function abrirCuestionarioBienvenida(){
   const bnSel = document.getElementById('bv-bionave');
   areaSel.innerHTML = '<option value="">— Seleccionar —</option>' + (areas||[]).map(a=>`<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
   bnSel.innerHTML = '<option value="">— Seleccionar —</option>' + (bionaves||[]).map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
+  // Ramas administrativas: solo se preguntan aquí si esta cuenta se creó directamente (sin solicitud previa) y nunca las contestó
+  const ramasWrap = document.getElementById('bv-ramas-wrap');
+  if (!profile.rama){
+    ramasWrap.style.display = '';
+    document.getElementById('bv-rama').value = '';
+    solActualizarPuesto('bv');
+  } else ramasWrap.style.display = 'none';
   openModal('modal-bienvenida');
 }
 
@@ -5403,12 +5506,19 @@ async function guardarCuestionarioBienvenida(){
   const bio_nave_id = document.getElementById('bv-bionave').value;
   const funciones = document.getElementById('bv-funciones').value.trim();
   const err = document.getElementById('err-bienvenida');
+  const pideRamas = document.getElementById('bv-ramas-wrap').style.display !== 'none';
+  const rama = pideRamas ? document.getElementById('bv-rama').value : null;
+  const puesto = pideRamas ? document.getElementById('bv-puesto').value : null;
+  const determinante = pideRamas ? document.getElementById('bv-determinante').value : null;
   if (!area_id || !bio_nave_id || !funciones){
     err.textContent = 'Completa los tres campos'; err.classList.add('show'); return;
   }
+  if (pideRamas && !rama){ err.textContent = 'Elige a cuál área perteneces'; err.classList.add('show'); return; }
+  if (pideRamas && (SOL_PUESTOS_POR_RAMA[rama]||[]).length && !puesto){ err.textContent = 'Elige tu puesto'; err.classList.add('show'); return; }
   err.classList.remove('show');
+  const extraRamas = pideRamas ? { rama, puesto: puesto || null, determinante: determinante || null } : {};
   const { error } = await sb.from('profiles').update({
-    area_id, bio_nave_id, funciones, cuestionario_completado: true
+    area_id, bio_nave_id, funciones, cuestionario_completado: true, ...extraRamas
   }).eq('id', currentUser.userId);
   if (error){ err.textContent = error.message; err.classList.add('show'); return; }
   // Reflejar en el expediente de Personal, si esta cuenta ya está vinculada a uno
@@ -7849,7 +7959,7 @@ async function renderSolicitudesConfig(){
   cont.innerHTML = pendientes.map(s=>`<div class="doc-row" style="align-items:flex-start">
     <div style="flex:1">
       <div class="doc-name">${esc(s.nombre)} <span style="color:var(--text3);font-weight:400">· ${esc(s.usuario)}</span></div>
-      <div class="doc-meta">${esc(s.correo)} · ${new Date(s.created_at).toLocaleDateString('es-MX')}</div>
+      <div class="doc-meta">${esc(s.correo)} · ${new Date(s.created_at).toLocaleDateString('es-MX')}${s.rama ? ' · ' + esc(RAMA_LABEL[s.rama]||s.rama) + (s.puesto ? ' · ' + esc(puestoLabel(s.rama,s.puesto)) : '') : ''}</div>
       ${s.funciones ? `<div class="doc-meta" style="margin-top:4px;color:var(--text2)">${esc(s.funciones)}</div>` : ''}
     </div>
     <button class="btn sm primary" onclick="abrirAprobarSolicitud('${s.id}')">Aprobar</button>
@@ -7862,14 +7972,21 @@ async function abrirAprobarSolicitud(id){
   const { data, error } = await sb.from('solicitudes_cuenta').select('*').eq('id', id).single();
   if (error || !data){ toast('Solicitud no encontrada','error'); return; }
   solicitudEnRevision = data;
-  document.getElementById('aps-resumen').innerHTML = `<strong>${esc(data.nombre)}</strong> · ${esc(data.correo)} · usuario: <strong>${esc(data.usuario)}</strong>${data.funciones?'<br>'+esc(data.funciones):''}`;
+  const ramaTxt = data.rama ? (RAMA_LABEL[data.rama] || data.rama) : null;
+  const puestoTxt = data.rama && data.puesto ? puestoLabel(data.rama, data.puesto) : null;
+  const detTxt = data.puesto && data.determinante ? determinanteLabel(data.puesto, data.determinante) : null;
+  const respuestasHtml = ramaTxt ? ('<br><strong>Respondió en su solicitud:</strong> ' + esc(ramaTxt) + (puestoTxt ? ' · ' + esc(puestoTxt) : '') + (detTxt ? ' · ' + esc(detTxt) : '') + ' <span style="color:var(--text3)">(puedes corregirlo abajo si no es correcto)</span>') : '';
+  document.getElementById('aps-resumen').innerHTML = `<strong>${esc(data.nombre)}</strong> · ${esc(data.correo)} · usuario: <strong>${esc(data.usuario)}</strong>${data.funciones?'<br>'+esc(data.funciones):''}${respuestasHtml}`;
   const selRol = document.getElementById('aps-role');
   const soloOp = currentUser.role === 'supervisor', esRH = currentUser.role === 'rh';
-  const rolesRH = ['chofer', 'administrativo', 'monitoreo', 'mantenimiento', 'she'];
-  [...selRol.options].forEach(o => { const no = (soloOp && o.value !== 'chofer') || (esRH && !rolesRH.includes(o.value)); o.hidden = no; o.disabled = no; });
-  selRol.value = soloOp || data.tipo_cuenta === 'operativo' ? 'chofer' : (esRH ? 'administrativo' : 'supervisor');
+  const rolesRH = ['chofer', 'limpieza', 'administrativo', 'monitoreo', 'mantenimiento', 'she'];
+  [...selRol.options].forEach(o => { const no = (soloOp && !['chofer','limpieza'].includes(o.value)) || (esRH && !rolesRH.includes(o.value)); o.hidden = no; o.disabled = no; });
+  const sugerido = ramaPuestoARole(data.rama, data.puesto);
+  const sugeridoOk = sugerido && ![...selRol.options].find(o=>o.value===sugerido.role)?.disabled;
+  selRol.value = sugeridoOk ? sugerido.role : (soloOp || data.tipo_cuenta === 'operativo' ? 'chofer' : (esRH ? 'administrativo' : 'supervisor'));
   selRol.disabled = soloOp;
   await camposRol('aps');
+  if (sugeridoOk && sugerido.area_admin){ const a = document.getElementById('aps-areaadm'); if (a) a.value = sugerido.area_admin; }
   const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
   const par = (DB.colaboradores || []).filter(c => norm(c.nombre) === norm(data.nombre));
   if (par.length === 1) document.getElementById('aps-colab').value = par[0].id;
@@ -12187,7 +12304,7 @@ function mantListaUnidades(){
           ${e.solAb ? `<span class="tag a">${e.solAb} solicitud${e.solAb === 1 ? '' : 'es'}</span>` : ''}</div></div>`).join('') || '<div class="empty-sub" style="padding:16px">No hay unidades registradas.</div>'}</div>`;
   opBadges();
 }
-async function mantAbrir(id){ MANT.sel = id; await mantPrecargarFotos(id); mantDetalleUnidad(); window.scrollTo({ top:0 }); }
+async function mantAbrir(id){ MANT.sel = id; await mantPrecargarFotos(id); mantDetalleUnidad(); document.querySelector('.content')?.scrollTo({ top:0 }); }
 function mantVolver(){ MANT.sel = null; mantListaUnidades(); }
 function mantDetalleUnidad(){
   const cont = document.getElementById('mant-body'), u = MANT.unidades.find(x => x.id === MANT.sel);
