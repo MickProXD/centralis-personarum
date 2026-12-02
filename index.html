@@ -12802,7 +12802,21 @@ async function renderSolicitudes(){
       ${solEvidenciaHtml(s.evidencia)}
       ${s.motivo ? `<div style="font-size:12px;margin-top:6px"><strong>Motivo:</strong> ${esc(s.motivo)}</div>` : ''}
       ${solEtapaHtml(s)}
-      ${s.tipo === 'baja_personal' && s.estatus !== 'rechazada' && canDo('admin') ? `<div style="margin-top:10px"><button class="btn sm danger" onclick="solProcesarBaja('${esc(s.id)}')">Abrir la baja de ${esc(s.datos?.colaborador || 'esta persona')}</button></div>` : ''}
+      ${(() => {
+        // FIX (dic 2026): "Aprobar" una solicitud de baja_personal solo cambiaba el estatus de
+        // la SOLICITUD — nunca tocaba al colaborador. Quedaba "Aprobada" (tag verde) pero la
+        // persona seguía activa en el expediente, sin que nadie se diera cuenta. Aquí comparamos
+        // el estatus real del colaborador (DB.colaboradores) contra el de la solicitud para saber
+        // si la baja de verdad ya se ejecutó o sigue pendiente, y lo dejamos imposible de ignorar.
+        if (s.tipo !== 'baja_personal' || s.estatus === 'rechazada' || !canDo('admin')) return '';
+        const colab = (DB.colaboradores || []).find(c => String(c.id) === String(s.datos?.colaborador_id));
+        const yaEjecutada = !colab || colab.estatus === 'baja'; // ya no está activo = la baja sí se registró
+        if (yaEjecutada) return s.estatus === 'aprobada' ? '<div style="margin-top:8px;font-size:11px;color:var(--text3)">✓ Baja ya registrada en el expediente</div>' : '';
+        const boton = `<button class="btn sm danger" onclick="solProcesarBaja('${esc(s.id)}')">Abrir la baja de ${esc(s.datos?.colaborador || 'esta persona')}</button>`;
+        return s.estatus === 'aprobada'
+          ? `<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--aa)"><div style="font-size:11px;font-weight:700;color:var(--amber);margin-bottom:6px">⚠ Aprobada, pero la baja AÚN NO se registra en el expediente — la persona sigue activa</div>${boton}</div>`
+          : `<div style="margin-top:10px">${boton}</div>`;
+      })()}
       ${puede ? `<div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm primary" onclick="solResolver('${esc(s.id)}',true)">Aprobar</button><button class="btn sm danger" onclick="solResolver('${esc(s.id)}',false)">Rechazar</button></div>` : ''}</div>`; };
   const porRes = SOL.lista.filter(s => s.estatus === 'pendiente' && solPuedeResolver(s.aprobador));
   const mias = SOL.lista.filter(s => s.solicitante === currentUser.userId);
@@ -12920,7 +12934,21 @@ async function solResolver(id, aprobar){
     confirmar('¿Aprobar esta solicitud?', 'Aprobar solicitud', async () => {
       const { error } = await sb.rpc('resolver_solicitud_op2', { p_id:id, p_aprobar:true, p_motivo:null, p_goce:null });
       if (error) return toast(error.message, 'error');
-      toast('Solicitud aprobada', 'success'); solRefrescar();
+      // FIX (dic 2026): resolver_solicitud_op2 es genérica para TODOS los tipos de solicitud —
+      // solo marca la solicitud como aprobada, nunca ejecuta nada por sí sola. Para la mayoría de
+      // tipos eso basta, pero "baja_personal" tiene un segundo paso obligatorio aparte (subir el
+      // documento legal y recién ahí cambiar el estatus del colaborador) que antes se quedaba
+      // como un botón suelto, fácil de pasar por alto una vez que la solicitud ya se veía "Aprobada".
+      // Ahora, en cuanto se aprueba una baja, abrimos de una vez el formulario para terminarla:
+      // aprobar y ejecutar quedan ligados en el mismo flujo, no en dos pasos que alguien puede olvidar.
+      const s = SOL.lista.find(x => x.id === id);
+      if (s && s.tipo === 'baja_personal'){
+        toast('Solicitud aprobada. Ahora completa la baja (documento y fecha).', 'success');
+        solProcesarBaja(id);
+      } else {
+        toast('Solicitud aprobada', 'success');
+      }
+      solRefrescar();
     });
     return;
   }
