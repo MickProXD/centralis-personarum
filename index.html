@@ -5361,14 +5361,36 @@ async function intentarLogin(){
   if (!correo || !pass) return fail('Escribe tu correo institucional y contraseña');
   const btn = document.getElementById('login-btn');
   btn.disabled = true; btn.textContent = 'Verificando...';
-  let error = null;
-  const ts = await tsToken();
-  try {
-    const r = await Promise.race([
-      sb.auth.signInWithPassword({ email: correo, password: pass, options: ts ? { captchaToken: ts } : undefined }),
+
+  // Intenta iniciar sesión con la contraseña dada (pide un token de Turnstile nuevo
+  // cada vez, porque cada token solo sirve una vez).
+  const intentar = async (p) => {
+    const ts = await tsToken();
+    return await Promise.race([
+      sb.auth.signInWithPassword({ email: correo, password: p, options: ts ? { captchaToken: ts } : undefined }),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))
     ]);
+  };
+
+  let error = null;
+  try {
+    const r = await intentar(pass);
     error = r.error;
+    // Causa real del "no me deja entrar" que reportaron los choferes: en el primer
+    // acceso la contraseña es su CURP, y admin-create-user SIEMPRE la guarda en
+    // MAYÚSCULAS (ver edge function admin-create-user). Pero el CURP se escribe en
+    // una credencial/documento y en el celular es muy fácil teclearlo en minúsculas
+    // sin darse cuenta (no hay autocapitalize en un input type="password"). Eso
+    // produce exactamente "Invalid login credentials" aunque el CURP esté bien.
+    // Antes de darlo por incorrecto, si la contraseña escrita tiene pinta de CURP
+    // (18 caracteres, letras y números) y no estaba ya en mayúsculas, reintentamos
+    // UNA sola vez en mayúsculas. Si esa coincide, entra normal; si no, es un error
+    // real de credenciales y se avisa igual que antes.
+    const pareceCurpMinusculas = error && /^[a-z0-9]{18}$/i.test(pass) && pass !== pass.toUpperCase();
+    if (pareceCurpMinusculas) {
+      const r2 = await intentar(pass.toUpperCase());
+      if (!r2.error) error = null;
+    }
   } catch (e) {
     btn.disabled = false; btn.textContent = 'Entrar';
     return fail('No hay respuesta del servidor. Revisa tu internet e intenta de nuevo.');
