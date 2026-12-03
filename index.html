@@ -2708,6 +2708,7 @@ select.form-input option{background:var(--bg2)}
       <label class="form-lbl req">Rol de la cuenta</label>
       <select class="form-input" id="aps-role" onchange="camposRol('aps')" style="margin-bottom:10px">
         <option value="supervisor" selected>Gerente Operativo</option>
+        <option value="supervisor_foraneo">Supervisor Foráneo (sede fuera de zona metropolitana)</option>
         <option value="monitoreo">Monitoreo (Flota/Equipos)</option>
         <option value="mantenimiento">Mantenimiento (solo solicitudes de mantenimiento)</option>
             <option value="administracion">Gerente Administrativo</option>
@@ -4193,6 +4194,7 @@ const STORAGE_KEY = 'biocentralis_v7_data';
 const ROLES = {
   chofer:        { label:'Operativo',          nombre:'Operativo' },
   supervisor:    { label:'Gerente Operativo',  nombre:'Gerente Operativo' },
+  supervisor_foraneo: { label:'Supervisor Foráneo', nombre:'Supervisor Foráneo' },
   monitoreo:     { label:'Monitoreo',          nombre:'Monitoreo' },
   mantenimiento: { label:'Mantenimiento',      nombre:'Mantenimiento' },
   administracion:{ label:'Gerente Administrativo', nombre:'Gerente Administrativo' },
@@ -4241,6 +4243,16 @@ const CAPS = {
     pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:true,
+    config:false, auditoria:false, kpis:false, compliance:false,
+    reportes:'own', actas:'own_sites', firmaAsistencia:true, equipos:true
+  },
+  // Supervisor Foráneo: igual que Gerente Operativo (misma sede propia, misma flota/equipos/personal),
+  // pero para sedes fuera de la zona metropolitana. A pedido de Marco (3 dic 2026) tiene PERMISOS REDUCIDOS:
+  // no aprueba permisos/vacaciones de su gente (permisos:false, sin la página "permisos") y no ve finanzas/procesos.
+  supervisor_foraneo: {
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
+    sites:'own', createSite:true, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
     reportes:'own', actas:'own_sites', firmaAsistencia:true, equipos:true
   },
@@ -4551,7 +4563,7 @@ function cargar(){
 async function camposRol(p, sel){
   const role = document.getElementById(p+'-role').value;
   const w = document.getElementById(p+'-admtvo'); if (w) w.style.display = role==='administrativo' ? 'block' : 'none';
-  const { data: gerentes } = await sb.from('profiles').select('id,nombre,role').in('role',['administracion','supervisor']).eq('activo',true).order('nombre');
+  const { data: gerentes } = await sb.from('profiles').select('id,nombre,role').in('role',['administracion','supervisor','supervisor_foraneo']).eq('activo',true).order('nombre');
   const g = document.getElementById(p+'-gerente');
   if (g) g.innerHTML = '<option value="">Sin asignar</option>' + (gerentes||[]).map(x=>`<option value="${x.id}">${esc(x.nombre)} — ${esc(ROLES[x.role]?.label||x.role)}</option>`).join('');
   const c = document.getElementById(p+'-colab');
@@ -4597,7 +4609,7 @@ function can(cap){ return !!caps()[cap]; }
 function canDo(minRole){
   switch(minRole){
     case 'chofer': return true;
-    case 'supervisor': return ['supervisor','direccion_ceo'].includes(currentUser.role) || caps().editPersonnel==='all';
+    case 'supervisor': return ['supervisor','supervisor_foraneo','direccion_ceo'].includes(currentUser.role) || caps().editPersonnel==='all';
     case 'admin': return ['rh','direccion_ceo'].includes(currentUser.role);
     case 'admintotal':
     case 'director': return currentUser.role === 'direccion_ceo';
@@ -4646,7 +4658,7 @@ function colaboradoresVisibles(){
 }
 
 function applyRoleVisibility(){
-  document.querySelectorAll('.btn-sol-baja').forEach(el => { el.style.display = currentUser.role === 'supervisor' ? '' : 'none'; });
+  document.querySelectorAll('.btn-sol-baja').forEach(el => { el.style.display = (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo') ? '' : 'none'; });
   const allowed = caps().pages;
   document.querySelectorAll('[data-min-role]').forEach(el => {
     el.classList.toggle('hidden-by-role', !canDo(el.getAttribute('data-min-role')));
@@ -4696,6 +4708,7 @@ const VISTAS = [
   { role:'administrativo', area:'finanzas',  t:'Administrativo · Control de gastos', d:'Captura facturas y solicitudes; da seguimiento a pagos. Calendario en lectura.' },
   { role:'administrativo', area:'operativa', t:'Administrativo · Operativa', d:'Consulta flota, rutas, documentos, equipos y mantenimiento en solo lectura. Sin acceso a Control de gastos.' },
   { role:'supervisor',     t:'Gerente Operativo',         d:'Sedes, personal de sus sedes, flota, mantenimiento e inventario.' },
+  { role:'supervisor_foraneo', t:'Supervisor Foráneo',    d:'Igual que Gerente Operativo, para sedes fuera de la zona metropolitana. Sin permisos/vacaciones ni finanzas.' },
   { role:'she',            t:'SHE · Seguridad y Ambiente', d:'Reportes de seguridad con semáforo, avisos, alertas de caducidad y solicitudes de gasto.' },
   { role:'monitoreo',      t:'Monitoreo',                 d:'Flota, documentos y equipos. Sin acceso a personal.' },
   { role:'mantenimiento',  t:'Mantenimiento',             d:'Solo solicitudes de mantenimiento aprobadas: avance por etapas e informes de reparación.' },
@@ -4810,7 +4823,7 @@ const SOL_DETERMINANTES_POR_PUESTO = {
   ayudante_general: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
   operador: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
   mantenimiento_instalaciones: { lbl:'¿Cuál de las dos?', ops:[ ['limpieza','Limpieza'], ['mantenimiento_general','Mantenimiento general de instalaciones'] ] },
-  gerente_operativo: { lbl:'¿Cuántas sedes vas a supervisar?', ops:[ ['una_sede','Una sede'], ['varias_sedes','Varias sedes'] ] },
+  gerente_operativo: { lbl:'¿Tu sede está en la zona metropolitana (nuestra base) o es foránea?', ops:[ ['metropolitana','Zona metropolitana'], ['foranea','Foránea'] ] },
   mecanico: { lbl:'¿Qué tipo de mantenimiento realizas?', ops:[ ['preventivo','Preventivo'], ['correctivo','Correctivo'], ['ambos','Ambos'] ] },
   she: { lbl:'¿Área de enfoque?', ops:[ ['seguridad','Seguridad'], ['higiene','Higiene'], ['medio_ambiente','Medio ambiente'] ] }
 };
@@ -4818,14 +4831,14 @@ const SOL_DETERMINANTES_POR_PUESTO = {
 const RAMA_LABEL = { operativo:'Operativo', operativo_administrativo:'Operativo administrativo', administrativo:'Administrativo', rh:'RH' };
 function puestoLabel(rama, puesto){ const f = (SOL_PUESTOS_POR_RAMA[rama]||[]).find(x=>x[0]===puesto); return f ? f[1] : puesto; }
 function determinanteLabel(puesto, det){ const d = SOL_DETERMINANTES_POR_PUESTO[puesto]; const f = d?.ops.find(x=>x[0]===det); return f ? f[1] : det; }
-function ramaPuestoARole(rama, puesto){
+function ramaPuestoARole(rama, puesto, det){
   if (rama === 'rh') return { role:'rh' };
   if (rama === 'operativo'){
     if (puesto === 'mantenimiento_instalaciones') return { role:'limpieza' };
     if (puesto === 'ayudante_general' || puesto === 'operador') return { role:'chofer' };
   }
   if (rama === 'operativo_administrativo'){
-    if (puesto === 'gerente_operativo') return { role:'supervisor' };
+    if (puesto === 'gerente_operativo') return { role: det === 'foranea' ? 'supervisor_foraneo' : 'supervisor' };
     if (puesto === 'mecanico') return { role:'mantenimiento' };
     if (puesto === 'she') return { role:'she' };
   }
@@ -5184,7 +5197,7 @@ async function retosPintarDashboard(){
   const btn = document.getElementById('btn-retos'); if (btn) btn.style.display = retosPuede() ? '' : 'none';
   const hoy = _hoyISO();
   const vigentes = window.RETOS.filter(r => r.semana_inicio <= hoy && hoy <= r.semana_fin);
-  const verTodos = ['rh','direccion_ceo','supervisor'].includes(currentUser.role);
+  const verTodos = ['rh','direccion_ceo','supervisor','supervisor_foraneo'].includes(currentUser.role);
   const tarjetas = [];
   for (const r of vigentes){
     let p = null; try { const { data } = await sb.rpc('reto_progreso', { p_reto: r.id }); p = data; } catch(e){}
@@ -6178,7 +6191,7 @@ async function verificarPasswordForzado(){
 let _bancoVerificadoSupervisor = false;
 
 function requiereCandadoBanco(){
-  return currentUser.role === 'supervisor' && !_bancoVerificadoSupervisor;
+  return (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo') && !_bancoVerificadoSupervisor;
 }
 
 function abrirVerificacionTOTPBanco(){
@@ -7159,7 +7172,7 @@ function nivelColor(n){ return n==='critico'?'r':n==='urgente'?'a':n==='adverten
 
 /* Documentación de la empresa: cada rol solo ve lo que le corresponde (el servidor lo aplica; esto mantiene la pantalla coherente) */
 const verDocsUnidades = () => !!currentUser && (caps().fleet || opEsAdminOp());
-const verDocsPersonal = () => !!currentUser && ['rh', 'direccion_ceo', 'supervisor'].includes(currentUser.role);
+const verDocsPersonal = () => !!currentUser && ['rh', 'direccion_ceo', 'supervisor', 'supervisor_foraneo'].includes(currentUser.role);
 /* Unidades dadas de baja no generan alertas ni cuentan en cumplimiento; vuelven en cuanto su estatus cambia a Activo (o En taller). */
 function unidadesVigilables(){ return DB.unidades.filter(u => u.estatus !== 'baja'); }
 function getAlertas(){
@@ -7296,7 +7309,7 @@ async function siteGerentesPoblar(siteId){
   if (!wrap || !lista) return;
   if (!esDireccionReal()){ wrap.style.display = 'none'; if (wrapA) wrapA.style.display = 'none'; return; }
   const [pr, pa, ar] = await Promise.all([
-    sb.from('profiles').select('id,nombre').eq('role','supervisor').eq('activo', true).order('nombre'),
+    sb.from('profiles').select('id,nombre').in('role',['supervisor','supervisor_foraneo']).eq('activo', true).order('nombre'),
     sb.from('profiles').select('id,nombre').eq('role','administracion').eq('activo', true).order('nombre'),
     siteId ? sb.from('site_gerentes').select('user_id').eq('site_id', siteId) : Promise.resolve({ data:[] })
   ]);
@@ -7803,7 +7816,7 @@ function limpiarFormColab(){
   const bancoWrap0 = document.getElementById('ac-banco-wrap');
   if (bancoWrap0){
     const esRh0 = currentUser.role==='rh'||currentUser.role==='direccion_ceo';
-    const esSup0 = currentUser.role==='supervisor';
+    const esSup0 = currentUser.role==='supervisor'||currentUser.role==='supervisor_foraneo';
     bancoWrap0.style.display = (esRh0||esSup0) ? 'block' : 'none';
     const lock0 = document.getElementById('ac-banco-lock'), fields0 = document.getElementById('ac-banco-fields');
     if (esSup0 && requiereCandadoBanco()){ lock0.style.display='block'; fields0.style.display='none'; }
@@ -8038,10 +8051,10 @@ async function abrirAprobarSolicitud(id){
   const respuestasHtml = ramaTxt ? ('<br><strong>Respondió en su solicitud:</strong> ' + esc(ramaTxt) + (puestoTxt ? ' · ' + esc(puestoTxt) : '') + (detTxt ? ' · ' + esc(detTxt) : '') + ' <span style="color:var(--text3)">(puedes corregirlo abajo si no es correcto)</span>') : '';
   document.getElementById('aps-resumen').innerHTML = `<strong>${esc(data.nombre)}</strong> · ${esc(data.correo)} · usuario: <strong>${esc(data.usuario)}</strong>${data.funciones?'<br>'+esc(data.funciones):''}${respuestasHtml}`;
   const selRol = document.getElementById('aps-role');
-  const soloOp = currentUser.role === 'supervisor', esRH = currentUser.role === 'rh';
+  const soloOp = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo', esRH = currentUser.role === 'rh';
   const rolesRH = ['chofer', 'limpieza', 'administrativo', 'monitoreo', 'mantenimiento', 'she'];
   [...selRol.options].forEach(o => { const no = (soloOp && !['chofer','limpieza'].includes(o.value)) || (esRH && !rolesRH.includes(o.value)); o.hidden = no; o.disabled = no; });
-  const sugerido = ramaPuestoARole(data.rama, data.puesto);
+  const sugerido = ramaPuestoARole(data.rama, data.puesto, data.determinante);
   const sugeridoOk = sugerido && ![...selRol.options].find(o=>o.value===sugerido.role)?.disabled;
   selRol.value = sugeridoOk ? sugerido.role : (soloOp || data.tipo_cuenta === 'operativo' ? 'chofer' : (esRH ? 'administrativo' : 'supervisor'));
   selRol.disabled = soloOp;
@@ -8081,7 +8094,7 @@ async function aprobarSolicitud(){
   if (data?.codigo || data?.primer_acceso) mostrarCodigoCuenta(s.nombre, data.codigo, data.primer_acceso);
   else toast('Cuenta aprobada. ' + s.nombre + ' ya puede desbloquear su contraseña de un solo uso.','success');
   if (data?.expediente_creado) setTimeout(() => toast('Se creó el expediente de ' + s.nombre + ' con datos mínimos. Pídele que complete sus datos o que acuda a RH.','info'), 1800);
-  if (currentUser.role === 'supervisor' || currentUser.role === 'rh') renderSolicitudes(); else { renderSolicitudesConfig(); renderUsuariosConfig(); }
+  if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || currentUser.role === 'rh') renderSolicitudes(); else { renderSolicitudesConfig(); renderUsuariosConfig(); }
 }
 
 function rechazarSolicitud(id){
@@ -8090,7 +8103,7 @@ function rechazarSolicitud(id){
     if (error){ toast(error.message,'error'); return; }
     await audit('config', 'Solicitud de cuenta rechazada', 'r');
     toast('Solicitud rechazada','info');
-    if (currentUser.role === 'supervisor' || currentUser.role === 'rh') renderSolicitudes(); else renderSolicitudesConfig();
+    if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || currentUser.role === 'rh') renderSolicitudes(); else renderSolicitudesConfig();
   });
 }
 
@@ -8273,7 +8286,7 @@ function renderColab(){
           <div class="dot3-sep"></div>
           ${c.estatus==='baja' && canDo('admin')
             ? `<div class="dot3-item success" onclick="reingresarColab('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l4 4 5-6"/></svg>Reingreso</div>`
-            : (c.estatus==='activo' && canDo('admin') ? `<div class="dot3-item danger" onclick="currentColabId='${c.id}';openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Baja de colaborador</div>`:(c.estatus==='activo' && currentUser.role==='supervisor' ? `<div class="dot3-item danger" onclick="solicitarBajaRH('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Solicitar baja a RH</div>`:''))}
+            : (c.estatus==='activo' && canDo('admin') ? `<div class="dot3-item danger" onclick="currentColabId='${c.id}';openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Baja de colaborador</div>`:(c.estatus==='activo' && (currentUser.role==='supervisor'||currentUser.role==='supervisor_foraneo') ? `<div class="dot3-item danger" onclick="solicitarBajaRH('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Solicitar baja a RH</div>`:''))}
         </div>
       </div>
       <div><div class="av g" style="${c.estatus==='baja'?'opacity:.4':''}">${ini}</div></div>
@@ -8346,8 +8359,8 @@ function abrirExpedienteColab(id){
 const CUENTA_ROL_POR_PUESTO = { 'Operador':'chofer', 'Ayudante general':'chofer', 'Mecánico':'mantenimiento' };
 function rolCuentaPara(c){
   const r = CUENTA_ROL_POR_PUESTO[c.puesto], yo = currentUser && currentUser.role;
-  if (!r || !['direccion_ceo', 'rh', 'supervisor'].includes(yo)) return null;
-  return (yo === 'supervisor' && r !== 'chofer') ? null : r;
+  if (!r || !['direccion_ceo', 'rh', 'supervisor', 'supervisor_foraneo'].includes(yo)) return null;
+  return ((yo === 'supervisor' || yo === 'supervisor_foraneo') && r !== 'chofer') ? null : r;
 }
 async function renderExpCuenta(c){
   const rol = rolCuentaPara(c), cont = document.getElementById('exp-tags');
@@ -8366,7 +8379,7 @@ function abrirCuentaColab(){
   document.getElementById('cc-rol').value = rol === 'chofer' ? 'Operativo (campo)' : 'Mantenimiento';
   document.getElementById('cc-correo').value = ''; document.getElementById('cc-usuario').value = sug;
   // Si el expediente ya trae CURP/RFC se muestran; el supervisor no puede cambiarlos (lo corrige RH)
-  const bloquea = currentUser.role === 'supervisor';
+  const bloquea = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo';
   [['cc-curp', c.curp], ['cc-rfc', c.rfc]].forEach(([id, v]) => { const el = document.getElementById(id); el.value = v || ''; el.disabled = bloquea && !!v; });
   document.getElementById('err-cc').classList.remove('show');
   openModal('modal-cuenta-colab');
@@ -8624,7 +8637,7 @@ async function editarColab(){
   const bancoLock = document.getElementById('ac-banco-lock');
   const bancoFields = document.getElementById('ac-banco-fields');
   const esRhODireccion = currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
-  const esSupervisor = currentUser.role === 'supervisor';
+  const esSupervisor = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo';
   bancoWrap.style.display = (esRhODireccion || esSupervisor) ? 'block' : 'none';
   document.getElementById('ac-banco-tipo').value = '';
   document.getElementById('ac-banco-digitos').value = '';
@@ -11405,7 +11418,7 @@ function sheSemHint(){
 }
 const SHE_EST = { abierto:'Abierto', en_proceso:'En proceso', cerrado:'Cerrado' };
 const SHE_VIG_CAT = { extintor:'Extintor', calibracion:'Calibración', permiso_ambiental:'Permiso ambiental', examen_medico:'Examen médico', simulacro:'Simulacro', otro:'Otro' };
-const sheVeTodo    = () => ['she','direccion_ceo','rh','supervisor'].includes(currentUser.role);
+const sheVeTodo    = () => ['she','direccion_ceo','rh','supervisor','supervisor_foraneo'].includes(currentUser.role);
 const sheGestiona  = () => ['she','direccion_ceo'].includes(currentUser.role);
 const sheVeSalud   = () => ['she','direccion_ceo','rh'].includes(currentUser.role);
 const shePuedeGasto = () => sheGestiona() || (currentUser.role === 'administrativo' && (currentUser.areaAdmin || 'finanzas') === 'finanzas');
@@ -12048,7 +12061,7 @@ const MANT_NIVEL = { ok:['g','Sin fallas'], atencion:['a','Requiere atención'],
 
 const opEsDireccion = () => currentUser.role === 'direccion_ceo';
 const opEsAdminOp = () => currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa';
-const mantEsGerencia = () => currentUser.role === 'supervisor' || opEsDireccion() || opEsAdminOp();
+const mantEsGerencia = () => currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || opEsDireccion() || opEsAdminOp();
 const mantPuedeLlenar = () => currentUser.role === 'chofer' || opEsDireccion();
 const opFechaHora = iso => new Date(iso).toLocaleString('es-MX', { timeZone:TZ_MX, day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
 
@@ -12217,7 +12230,7 @@ function mantFilaSolicitud(s){
 /* Etapas de seguimiento de una solicitud de mantenimiento aprobada */
 const SOL_ETAPAS = { aprobada:['b', 'Aprobada · en espera'], en_proceso:['a', 'En proceso'], esperando_refaccion:['a', 'Esperando refacción'], terminada:['g', 'Terminada'] };
 const solEsMant = s => MANT_SOL_TIPOS.some(t => t[0] === s.tipo);
-const solPuedeEtapa = s => s.estatus === 'aprobada' && solEsMant(s) && ['supervisor', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) && !((s.etapa || 'aprobada') === 'terminada' && currentUser.role === 'mantenimiento');
+const solPuedeEtapa = s => s.estatus === 'aprobada' && solEsMant(s) && ['supervisor', 'supervisor_foraneo', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) && !((s.etapa || 'aprobada') === 'terminada' && currentUser.role === 'mantenimiento');
 MANT.et = {};
 async function solCargarEtapas(lista){
   MANT.et = {};
@@ -12231,7 +12244,7 @@ async function solCargarEtapas(lista){
 }
 /* Taller, costo, factura y corrección de una etapa (costo y factura solo para quien gestiona mantenimiento) */
 function mantExtraEtapa(e){
-  const ve = ['supervisor', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) || (typeof opEsAdminOp === 'function' && opEsAdminOp());
+  const ve = ['supervisor', 'supervisor_foraneo', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) || (typeof opEsAdminOp === 'function' && opEsAdminOp());
   const t = [];
   if (e.correccion) t.push('<span class="tag a">Corrección de diagnóstico</span>');
   if (e.taller) t.push(`<span class="tag b">${e.taller === 'interno' ? 'Taller interno' : 'Taller externo: ' + esc((MANT.tmap || {})[e.taller_id] || '—')}</span>`);
@@ -12255,7 +12268,7 @@ async function solAvance(id){
   const s = MANT.sol.find(x => x.id === id) || (typeof SOL !== 'undefined' && (SOL.lista || []).find(x => x.id === id)); if (!s) return;
   const cur = s.etapa || 'aprobada';
   let talleres = []; try { const t = await sb.from('talleres_externos').select('id,nombre,servicio_recurrente').eq('activo', true).order('nombre'); talleres = t.data || []; } catch(e){}
-  const ve = ['supervisor', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role);
+  const ve = ['supervisor', 'supervisor_foraneo', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role);
   finModal('Actualizar avance',
     finSelect('Etapa', 'ea-et', Object.entries(SOL_ETAPAS).map(([k, v]) => [k, v[1]]), cur) +
     finArea('Nota (qué se hizo o qué se espera; obligatoria si esperas refacción)', 'ea-nota', '') +
@@ -12291,7 +12304,7 @@ async function solAvance(id){
     }, 'Guardar avance');
 }
 /* ── Directorio de talleres externos ── */
-const TALLER_PUEDE = () => ['supervisor', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) || (typeof opEsAdminOp === 'function' && opEsAdminOp());
+const TALLER_PUEDE = () => ['supervisor', 'supervisor_foraneo', 'direccion_ceo', 'mantenimiento'].includes(currentUser.role) || (typeof opEsAdminOp === 'function' && opEsAdminOp());
 async function mantTalleresAbrir(){
   const { data, error } = await sb.from('talleres_externos').select('*').order('nombre');
   if (error){ toast(error.message, 'error'); return; }
@@ -12707,8 +12720,8 @@ const LOGROS = [
   { c:'unidad_impecable',  i:'✨', n:'Unidad impecable',   d:'Entregaste tu primer lavado con evidencia',        h:'Entrega un lavado programado con sus 3 fotos',         r:'comun',      p:15, a:['chofer'] },
   { c:'constancia',        i:'✅', n:'Constancia',         d:'Entregaste 10 checklists de tu unidad',            h:'Entrega 10 checklists de tu unidad',                   r:'rara',       p:25, a:['chofer'] },
   { c:'cumplimiento_total',i:'🏆', n:'Cumplimiento total', d:'Cerraste un mes con el 100% de tus parámetros',    h:'Cierra un mes cumpliendo todos tus parámetros',        r:'legendaria', p:50, a:['chofer'] },
-  { c:'gerencia_agil',     i:'⚡', n:'Gerencia ágil',      d:'Respondiste 10 fallas dentro del plazo',           h:'Responde 10 fallas de unidades dentro del plazo',      r:'epica',      p:40, a:['supervisor','adminop','direccion_ceo'] },
-  { c:'ruta_control',      i:'🛰️', n:'Ruta bajo control',  d:'Creaste tu primera orden de servicio',             h:'Crea tu primera orden de servicio',                    r:'comun',      p:15, a:['monitoreo','supervisor','adminop','direccion_ceo'] },
+  { c:'gerencia_agil',     i:'⚡', n:'Gerencia ágil',      d:'Respondiste 10 fallas dentro del plazo',           h:'Responde 10 fallas de unidades dentro del plazo',      r:'epica',      p:40, a:['supervisor','supervisor_foraneo','adminop','direccion_ceo'] },
+  { c:'ruta_control',      i:'🛰️', n:'Ruta bajo control',  d:'Creaste tu primera orden de servicio',             h:'Crea tu primera orden de servicio',                    r:'comun',      p:15, a:['monitoreo','supervisor','supervisor_foraneo','adminop','direccion_ceo'] },
   { c:'voz_empresa',       i:'📣', n:'Voz de la empresa',  d:'Publicaste en el Bio-Muro',                        h:'Haz tu primera publicación en el Bio-Muro',            r:'comun',      p:15, a:['rh','direccion_ceo'] },
   { c:'cuentas_claras',    i:'🧾', n:'Cuentas claras',     d:'Capturaste 5 facturas',                            h:'Captura 5 facturas de proveedores',                    r:'rara',       p:25, a:['administracion','administrativo','direccion_ceo'] },
   { c:'seguridad_primero', i:'🦺', n:'Seguridad primero',  d:'Atendiste tu primer reporte de seguridad',         h:'Registra o cierra tu primer reporte de seguridad',     r:'rara',       p:25, a:['she','direccion_ceo'] }
@@ -12816,7 +12829,7 @@ function insNivel(t){
   if (t >= 125) return ['Oro', '#e0a100']; if (t >= 110) return ['Plata', '#8a97a8']; if (t >= 90) return ['Bronce', '#b8733a'];
   if (t >= 70) return ['En observación', '#e0a100']; return ['Requiere atención', '#d64545'];
 }
-const opScoreAplica = () => currentUser.role === 'chofer' || currentUser.role === 'supervisor' || opEsAdminOp();
+const opScoreAplica = () => currentUser.role === 'chofer' || currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || opEsAdminOp();
 async function scoreDatos(){
   const hoy = hoyLocal(), y = Number(hoy.slice(0, 4)), m = Number(hoy.slice(5, 7)), desde = hoy.slice(0, 7) + '-01', hasta = ymd(new Date(y, m, 0));
   const [r, ev, cu] = await Promise.all([
@@ -12845,13 +12858,13 @@ function scoreBloque(d){
 async function renderInsignias(sinEvaluar){
   const cont = document.getElementById('ins-body'); if (!cont) return;
   if (!sinEvaluar) await insigniasEvaluar(true);
-  const equipoOk = currentUser.role === 'supervisor' || currentUser.role === 'rh' || opEsDireccion();
+  const equipoOk = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || currentUser.role === 'rh' || opEsDireccion();
   const [lg, d, eq] = await Promise.all([
     logrosDatos(),
     opScoreAplica() ? scoreDatos() : Promise.resolve(null),
     equipoOk ? sb.rpc('score_equipo') : Promise.resolve({ data:[] })
   ]);
-  const roles = { chofer:'Chofer', supervisor:'Gerente Operativo', administrativo:'Administrativo operativo' };
+  const roles = { chofer:'Chofer', supervisor:'Gerente Operativo', supervisor_foraneo:'Supervisor Foráneo', administrativo:'Administrativo operativo' };
   cont.innerHTML = `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:0 0 8px">Logros</div>` + logrosHtml(lg.mias, lg.res) +
     (d ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:22px 0 8px">Mi score</div>` + scoreBloque(d) : '') +
     (equipoOk ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:22px 0 8px">Score del equipo operativo</div>
@@ -12892,7 +12905,7 @@ const SOL_AP = { operativo:'Gerente Operativo', rh_op:'RH o Gerente Operativo', 
 const SOL = { lista:[] };
 function solPuedeResolver(ap){
   if (opEsDireccion()) return true;
-  const m = { operativo:['supervisor'], finanzas:['administracion'], she:['she'], rh:['rh'], rh_op:['rh', 'supervisor'] }[ap] || [];
+  const m = { operativo:['supervisor','supervisor_foraneo'], finanzas:['administracion'], she:['she'], rh:['rh'], rh_op:['rh', 'supervisor'] }[ap] || [];
   return m.includes(currentUser.role);
 }
 async function renderSolicitudes(){
@@ -12934,9 +12947,9 @@ async function renderSolicitudes(){
   const otras = SOL.lista.filter(s => s.solicitante !== currentUser.userId && !porRes.includes(s) && (solPuedeResolver(s.aprobador) || (opEsAdminOp() && s.aprobador === 'operativo')));
   const bloque = (t, arr) => arr.length ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:16px 0 8px">${t}</div><div style="display:flex;flex-direction:column;gap:10px">${arr.map(fila).join('')}</div>` : '';
   let cuentasHtml = '';
-  if (currentUser.role === 'supervisor' || currentUser.role === 'rh'){
+  if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || currentUser.role === 'rh'){
     let qc = sb.from('solicitudes_cuenta').select('id,nombre,usuario,correo,funciones,created_at').eq('estado','pendiente').order('created_at');
-    if (currentUser.role === 'supervisor') qc = qc.eq('tipo_cuenta','operativo');
+    if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo') qc = qc.eq('tipo_cuenta','operativo');
     const { data: cs } = await qc;
     if ((cs || []).length) cuentasHtml = `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:16px 0 8px">${currentUser.role === 'rh' ? 'Cuentas por aprobar' : 'Cuentas de operativos por aprobar'} <span class="tag a">${cs.length}</span></div><div style="display:flex;flex-direction:column;gap:10px">${cs.map(c => `<div class="panel" style="padding:14px;margin-bottom:0"><div style="font-weight:600;font-size:13px">${esc(c.nombre)} <span style="color:var(--text3);font-weight:400">· ${esc(c.usuario)}</span></div><div style="font-size:11px;color:var(--text3)">${esc(c.correo)} · ${opFechaHora(c.created_at)}</div>${c.funciones ? `<div style="font-size:12px;margin-top:4px">${esc(c.funciones)}</div>` : ''}<div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm primary" onclick="abrirAprobarSolicitud('${esc(c.id)}')">Aprobar</button><button class="btn sm danger" onclick="rechazarSolicitud('${esc(c.id)}')">Rechazar</button></div></div>`).join('')}</div>`;
   }
@@ -13029,7 +13042,7 @@ function solEvidenciaHtml(ev){
 }
 
 function solicitarBajaRH(colabId){
-  if (currentUser.role !== 'supervisor') return;
+  if (currentUser.role !== 'supervisor' && currentUser.role !== 'supervisor_foraneo') return;
   const lista = (DB.colaboradores || []).filter(c => c.estatus === 'activo' && String(c.id) !== String(currentUser.colaboradorId || ''));
   if (!lista.length){ toast('No hay colaboradores activos en tus sedes', 'error'); return; }
   finModal('Solicitar baja a RH',
@@ -13128,9 +13141,9 @@ async function opBadges(){
     if (caps().pages.includes('solicitudes')){
       const { data } = await sb.from('solicitudes_op').select('aprobador').eq('estatus', 'pendiente');
       let n = (data || []).filter(s => solPuedeResolver(s.aprobador)).length;
-      if (currentUser.role === 'supervisor' || currentUser.role === 'rh'){
+      if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo' || currentUser.role === 'rh'){
         let qb = sb.from('solicitudes_cuenta').select('id', { count:'exact', head:true }).eq('estado','pendiente');
-        if (currentUser.role === 'supervisor') qb = qb.eq('tipo_cuenta','operativo');
+        if (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo') qb = qb.eq('tipo_cuenta','operativo');
         const c = await qb;
         n += c.count || 0;
       }
@@ -14639,8 +14652,8 @@ async function rtImprimir(){
    ═══════════════════════════════════════════════════════════════════ */
 const RC = { rutas:[], personal:[], clientes:[], unidades:[], items:[], base:'' };
 const RC_DIAS = ['DOM','LUN','MAR','MIE','JUE','VIE','SAB'];
-function rcPuedeCrear(){ return !!currentUser && (['supervisor','direccion_ceo'].includes(currentUser.role) || (currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa')); }
-function rcEsDirecto(){ return esDireccionReal() || currentUser.role === 'supervisor'; }
+function rcPuedeCrear(){ return !!currentUser && (['supervisor','supervisor_foraneo','direccion_ceo'].includes(currentUser.role) || (currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa')); }
+function rcEsDirecto(){ return esDireccionReal() || currentUser.role === 'supervisor' || currentUser.role === 'supervisor_foraneo'; }
 function rcDiaClave(f){ const [y, m, d] = (f || hoyLocal()).split('-').map(Number); return RC_DIAS[new Date(y, m - 1, d).getDay()]; }
 function rcActualizarBotones(){
   const b = document.getElementById('rt-btn-crear'); if (!b) return;
@@ -14868,7 +14881,7 @@ function abrirChatCon(id, nombre){
    y Bio-Bono (solo Gerente Operativo, RH y Dirección; nunca lo ve el operativo)
    ═══════════════════════════════════════════════════════════════════ */
 const MP = { mes:null };
-function mpPuedeVerBono(){ return !!currentUser && ['supervisor','rh','direccion_ceo'].includes(currentUser.role); }
+function mpPuedeVerBono(){ return !!currentUser && ['supervisor','supervisor_foraneo','rh','direccion_ceo'].includes(currentUser.role); }
 async function renderMiPerfil(){
   const { data: perfil } = await sb.from('profiles').select('usuario,correo_contacto').eq('id', currentUser.userId).single();
   const rol = (ROLES[currentUser.role] || {}).label || currentUser.role;
@@ -15025,6 +15038,11 @@ const TOUR_PASOS = {
     { t:'Flota y equipos', x:'Administra unidades, documentos, TAGs y los equipos móviles. Aquí asignas el camión a cada Operativo.', pg:'flota' },
     { t:'Permisos y procesos', x:'Da seguimiento a permisos y vigencias, y consulta los procesos de tu área.', pg:'permisos' }
   ],
+  supervisor_foraneo: [
+    { t:'Tu panel', x:'El Dashboard resume el estado de tu operación.', pg:'dashboard' },
+    { t:'Personal y asistencias', x:'Consulta a tu equipo, registra o corrige su asistencia y firma el cierre semanal.', pg:'asistencias' },
+    { t:'Flota y equipos', x:'Administra unidades, documentos, TAGs y los equipos móviles. Aquí asignas el camión a cada Operativo.', pg:'flota' }
+  ],
   administracion: [
     { t:'Calendario', x:'Agrega notas y fechas importantes para todo el equipo.', pg:'calendario' },
     { t:'Procesos', x:'Documenta los procesos de tu área para que cualquiera de tu equipo los consulte.', pg:'procesos' }
@@ -15170,7 +15188,7 @@ const _geoEstado = {};
 const CENTRO_DEFECTO_GEO = [19.5099844, -99.090379]; // Ecatepec — solo como punto de partida si la sede no tiene geocerca aún
 
 function puedeConfigurarGeocercas(){
-  return !!currentUser && ['direccion_ceo','rh','supervisor','administracion'].includes(currentUser.role);
+  return !!currentUser && ['direccion_ceo','rh','supervisor','supervisor_foraneo','administracion'].includes(currentUser.role);
 }
 
 async function renderGeocercas(){
