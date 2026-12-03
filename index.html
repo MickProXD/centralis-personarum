@@ -388,10 +388,19 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 .mov-in-r{animation:movInR .38s cubic-bezier(.22,.8,.3,1) backwards}
 .mov-in-l{animation:movInL .38s cubic-bezier(.22,.8,.3,1) backwards}
 /* ── Manual de usuario ── */
+/* El hero del manual tiene espacio libre a la derecha del texto; ahí ponemos a
+   Apollo (mascota del Bio-Muro) como si fuera él quien "da la clase" del manual:
+   el texto del resumen se ve como un globo de diálogo que sale de su avatar. */
 .man-hero{display:flex;gap:14px;align-items:center;padding:18px 20px;margin-bottom:14px;border-radius:16px;border:1px solid var(--border2);background:linear-gradient(135deg,rgba(78,200,122,.12),rgba(77,163,255,.05))}
 .man-hero .man-ico{font-size:38px;flex:none}
 .man-hero h2{margin:0 0 4px;font-family:var(--head);font-size:18px}
 .man-hero p{margin:0;font-size:12.5px;line-height:1.6;color:var(--text2)}
+.man-bubble{flex:1;min-width:0;position:relative;background:var(--surface,#16201a);border:1px solid var(--border2);border-radius:12px;padding:10px 14px}
+.man-bubble::after{content:'';position:absolute;right:-9px;top:50%;transform:translateY(-50%);width:0;height:0;border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:10px solid var(--surface,#16201a)}
+.man-apollo{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;margin-left:4px}
+.man-apollo img{width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--green);box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.man-apollo span{font-size:10px;font-weight:800;color:var(--green);font-family:var(--head);white-space:nowrap}
+@media(max-width:600px){.man-apollo{display:none}.man-bubble::after{display:none}}
 .man-nuevo{padding:12px 16px;margin-bottom:14px;border-radius:12px;border:1px dashed var(--green);background:rgba(78,200,122,.06);font-size:12px;line-height:1.6}
 .man-nuevo b{color:var(--green)}
 .man-blq{margin-bottom:14px}
@@ -4977,7 +4986,7 @@ async function renderManual(){
   const nov = (M.novedades || []).filter(n => !n.perfiles || n.perfiles.includes(k) || n.perfiles.includes(currentUser.role)).slice(0, 4);
   const lista = a => (a || []).map(x => `<span class="man-chip">${esc(x)}</span>`).join('');
   cont.innerHTML = `
-    <div class="man-hero"><div class="man-ico">📖</div><div><h2>Manual · ${esc(P.titulo)}</h2><p>${esc(P.resumen)}</p></div></div>
+    <div class="man-hero"><div class="man-ico">📖</div><div class="man-bubble"><h2>Manual · ${esc(P.titulo)}</h2><p>${esc(P.resumen)}</p></div><div class="man-apollo"><img src="${APOLLO_AVATAR}" alt="Apollo"><span>Apollo</span></div></div>
     ${nov.length ? `<div class="man-nuevo"><b>🆕 Lo nuevo</b><br>${nov.map(n => `<strong>${esc(n.titulo)}</strong> · ${esc(n.fecha)} — ${esc(n.texto)}`).join('<br>')}</div>` : ''}
     <div class="panel man-blq" style="padding:14px 16px"><h3>Lo que puedes hacer</h3><div class="man-chips">${lista(P.puedes)}</div>
       ${(P.nopuedes || []).length ? `<h3 style="margin-top:12px">Lo que no verás en tu perfil</h3><div class="man-chips">${(P.nopuedes).map(x => `<span class="man-chip no">${esc(x)}</span>`).join('')}</div>` : ''}</div>
