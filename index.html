@@ -1298,6 +1298,7 @@ select.form-input option{background:var(--bg2)}
     <div id="chat-widget-header" style="padding:10px 12px;border-bottom:1px solid var(--border);font-weight:700;font-size:12px;display:flex;align-items:center;gap:6px">
       <span id="chat-widget-back" onclick="mostrarContactosChat()" style="display:none;cursor:pointer">←</span>
       <span id="chat-widget-title">Chat</span>
+      <span id="chat-widget-members" onclick="abrirMiembrosGrupo()" style="display:none;cursor:pointer" title="Miembros del grupo">👥</span>
       <span onclick="toggleChatWidget()" style="margin-left:auto;cursor:pointer;color:var(--text3)">✕</span>
     </div>
     <div id="chat-contactos-list" class="ct-panel" style="flex:1;overflow-y:auto;padding:10px 12px"></div>
@@ -5891,21 +5892,155 @@ async function registrarEvento(accion, modulo){
 /* ── Chat interno — widget flotante estilo Messenger, libre entre
    cuentas, censura server-side, guardado permanente para supervisión. ── */
 let _chatContactoActivo = null;
+let _grupoActivo = null;
 let _chatWidgetAbierto = false;
 
 function toggleChatWidget(){
   _chatWidgetAbierto = !_chatWidgetAbierto;
   document.getElementById('chat-widget-panel').style.display = _chatWidgetAbierto ? 'flex' : 'none';
   if (_chatWidgetAbierto){ if (!CHAT.canal) renderChat(); try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch(e){} }
-  if (!_chatWidgetAbierto && _chatContactoActivo) mostrarContactosChat();
+  if (!_chatWidgetAbierto && (_chatContactoActivo || _grupoActivo)) mostrarContactosChat();
 }
 
 function mostrarContactosChat(){
-  _chatContactoActivo = null;
+  _chatContactoActivo = null; _grupoActivo = null;
   document.getElementById('chat-contactos-list').style.display = 'block';
   document.getElementById('chat-conversacion-wrap').style.display = 'none';
   document.getElementById('chat-widget-back').style.display = 'none';
   document.getElementById('chat-widget-title').textContent = 'Chat';
+  const mi = document.getElementById('chat-widget-members'); if (mi) mi.style.display = 'none';
+}
+
+/* ── Grupos de chat: solo RH/Dirección crean el grupo; dentro, el creador (o Dirección)
+   agrega a cualquier colaborador de la empresa sin restricción. (3 dic 2026) ── */
+const GRUPOS = { lista:[], lecturas:{}, unread:{} };
+async function gruposCargar(){
+  if (!currentUser?.userId) return;
+  const uid = currentUser.userId;
+  const { data: miem } = await sb.from('chat_grupo_miembros').select('grupo_id').eq('user_id', uid);
+  const ids = [...new Set((miem || []).map(m => m.grupo_id))];
+  if (!ids.length){ GRUPOS.lista = []; GRUPOS.unread = {}; chatPintarInsignias(); return; }
+  const [{ data: gs }, { data: lect }, { data: msgs }] = await Promise.all([
+    sb.from('chat_grupos').select('*').in('id', ids).eq('activo', true).order('nombre'),
+    sb.from('chat_grupo_lecturas').select('grupo_id,last_read_at').eq('user_id', uid),
+    sb.from('mensajes_chat_grupo').select('grupo_id,created_at').in('grupo_id', ids).neq('remitente_id', uid).order('created_at', { ascending:false }).limit(500)
+  ]);
+  GRUPOS.lista = gs || [];
+  const lm = {}; (lect || []).forEach(l => { lm[l.grupo_id] = l.last_read_at; });
+  GRUPOS.lecturas = lm;
+  const un = {};
+  (msgs || []).forEach(m => { const lr = lm[m.grupo_id]; if (!lr || new Date(m.created_at) > new Date(lr)) un[m.grupo_id] = (un[m.grupo_id] || 0) + 1; });
+  GRUPOS.unread = un;
+  chatPintarInsignias();
+}
+function ctGruposHtml(){
+  const puedeCrear = !!currentUser && (currentUser.role === 'rh' || currentUser.role === 'direccion_ceo');
+  if (!GRUPOS.lista.length && !puedeCrear) return '';
+  const filas = GRUPOS.lista.slice()
+    .sort((a, b) => ((GRUPOS.unread[b.id] ? 1 : 0) - (GRUPOS.unread[a.id] ? 1 : 0)) || (a.nombre || '').localeCompare(b.nombre || '', 'es'))
+    .map(g => `<div class="ct-row" onclick="abrirGrupoChat('${g.id}','${esc((g.nombre || '').replace(/'/g, ''))}')">
+      <span style="width:36px;height:36px;border-radius:50%;background:var(--surface2,#2a2a2a);display:inline-flex;align-items:center;justify-content:center;font-size:16px;flex:none">👥</span>
+      <span class="ct-nom" style="${GRUPOS.unread[g.id] ? 'font-weight:800' : ''}">${esc(g.nombre)}</span>${GRUPOS.unread[g.id] ? `<span class="bell-n" style="margin-left:auto;background:var(--green);color:#0a0a0a">${GRUPOS.unread[g.id]}</span>` : ''}</div>`).join('');
+  return `<div class="ct-head"><div class="ct-tit" style="margin:0">Grupos</div>${puedeCrear ? `<button class="ct-ico" title="Nuevo grupo" onclick="crearGrupoModal()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" style="width:15px;height:15px"><path d="M8 3v10M3 8h10"/></svg></button>` : ''}</div>
+    ${filas || '<div class="empty-sub" style="padding:2px 4px 10px">Aún no tienes grupos</div>'}<div class="ct-sep"></div>`;
+}
+function crearGrupoModal(){
+  const opts = Object.values(AV.dir).filter(u => u.id !== currentUser.userId)
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'))
+    .map(u => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12px"><input type="checkbox" class="grp-mi" value="${u.id}"> ${esc(u.nombre || '')}</label>`).join('');
+  finModal('Nuevo grupo',
+    finCampo('Nombre del grupo', 'grp-nombre', 'text', '', 'maxlength="80"') +
+    `<label class="form-lbl">Miembros <span style="font-weight:400;color:var(--text3)">— cualquier colaborador, sin restricción</span></label><div style="max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px">${opts || '<div class="empty-sub">No hay más colaboradores con cuenta</div>'}</div>`,
+    async () => {
+      const nombre = fv('grp-nombre').trim();
+      if (!nombre) return finErr('Ponle un nombre al grupo');
+      const ids = [...document.querySelectorAll('.grp-mi:checked')].map(x => x.value);
+      const { data: g, error } = await sb.from('chat_grupos').insert({ nombre, creado_por: currentUser.userId }).select().single();
+      if (error) return finErr(error.message);
+      if (ids.length){
+        const { error: e2 } = await sb.from('chat_grupo_miembros').insert(ids.map(uid => ({ grupo_id:g.id, user_id:uid, agregado_por:currentUser.userId })));
+        if (e2) toast('Grupo creado, pero algunos miembros no se pudieron agregar: ' + e2.message, 'error');
+      }
+      toast('Grupo creado', 'success');
+      await gruposCargar(); pintarContactos();
+    }, 'Crear grupo');
+}
+async function abrirMiembrosGrupo(){
+  if (!_grupoActivo) return;
+  const g = GRUPOS.lista.find(x => x.id === _grupoActivo.id); if (!g) return;
+  const puedeAdmin = g.creado_por === currentUser.userId || esDireccionReal();
+  const { data: miembros, error } = await sb.from('chat_grupo_miembros').select('user_id').eq('grupo_id', g.id);
+  if (error){ toast(error.message, 'error'); return; }
+  const idsAct = new Set((miembros || []).map(m => m.user_id));
+  const filas = [...idsAct].sort((a, b) => chatNombre(a).localeCompare(chatNombre(b), 'es')).map(id => {
+    const nombre = chatNombre(id);
+    const puedeQuitar = puedeAdmin ? id !== currentUser.userId : id === currentUser.userId;
+    return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px">${avatarHtml(id, nombre, 24)}<span style="flex:1">${esc(nombre)}</span>${puedeQuitar ? `<button class="btn sm danger" onclick="quitarMiembroGrupo('${g.id}','${id}')">${id === currentUser.userId ? 'Salir' : 'Quitar'}</button>` : ''}</div>`;
+  }).join('');
+  const agregarHtml = puedeAdmin ? (() => {
+    const disponibles = Object.values(AV.dir).filter(u => !idsAct.has(u.id)).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
+    const opts = disponibles.map(u => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12px"><input type="checkbox" class="grp-add" value="${u.id}"> ${esc(u.nombre || '')}</label>`).join('');
+    return `<label class="form-lbl" style="margin-top:10px">Agregar</label><div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px">${opts || '<div class="empty-sub">Ya están todos</div>'}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:2px;font-size:12px"><input type="checkbox" id="grp-renombrar-chk" onchange="document.getElementById('grp-renombrar-wrap').style.display=this.checked?'block':'none'"> Renombrar grupo</label>
+      <div id="grp-renombrar-wrap" style="display:none">${finCampo('Nuevo nombre', 'grp-nuevo-nombre', 'text', g.nombre, 'maxlength="80"')}</div>`;
+  })() : '';
+  finModal('Miembros de "' + g.nombre + '"',
+    `<div style="max-height:220px;overflow-y:auto;margin-bottom:6px">${filas}</div>${agregarHtml}`,
+    async () => {
+      const add = [...document.querySelectorAll('.grp-add:checked')].map(x => x.value);
+      if (add.length){
+        const { error: e2 } = await sb.from('chat_grupo_miembros').insert(add.map(uid => ({ grupo_id:g.id, user_id:uid, agregado_por:currentUser.userId })));
+        if (e2) return finErr(e2.message);
+      }
+      if (puedeAdmin && document.getElementById('grp-renombrar-chk')?.checked){
+        const nuevo = fv('grp-nuevo-nombre').trim();
+        if (!nuevo) return finErr('El nombre no puede quedar vacío');
+        const { error: e3 } = await sb.from('chat_grupos').update({ nombre:nuevo }).eq('id', g.id);
+        if (e3) return finErr(e3.message);
+      }
+      toast('Cambios guardados', 'success');
+      await gruposCargar(); pintarContactos();
+      if (_grupoActivo && _grupoActivo.id === g.id){ const g2 = GRUPOS.lista.find(x => x.id === g.id); if (g2){ _grupoActivo.nombre = g2.nombre; document.getElementById('chat-widget-title').textContent = g2.nombre; } }
+    }, 'Guardar');
+}
+async function quitarMiembroGrupo(grupoId, userId){
+  const { error } = await sb.from('chat_grupo_miembros').delete().eq('grupo_id', grupoId).eq('user_id', userId);
+  if (error){ toast(error.message, 'error'); return; }
+  if (userId === currentUser.userId){
+    toast('Saliste del grupo', 'info'); closeModal('modal-fin');
+    if (_grupoActivo && _grupoActivo.id === grupoId) mostrarContactosChat();
+    await gruposCargar(); pintarContactos();
+  } else {
+    toast('Miembro quitado', 'success');
+    abrirMiembrosGrupo();
+  }
+}
+async function abrirGrupoChat(id, nombre){
+  if (!_chatWidgetAbierto) toggleChatWidget();
+  _chatContactoActivo = null; _grupoActivo = { id, nombre };
+  document.getElementById('chat-widget-title').textContent = nombre;
+  document.getElementById('chat-widget-back').style.display = 'inline';
+  document.getElementById('chat-contactos-list').style.display = 'none';
+  document.getElementById('chat-conversacion-wrap').style.display = 'flex';
+  const mi = document.getElementById('chat-widget-members'); if (mi) mi.style.display = 'inline';
+  const est = document.getElementById('chat-estado'), comp = document.getElementById('chat-compose'), inp = document.getElementById('chat-input');
+  if (est) est.style.display = 'none'; if (comp) comp.style.display = 'flex'; if (inp) inp.disabled = false;
+  const { data, error } = await sb.from('mensajes_chat_grupo').select('*').eq('grupo_id', id).order('created_at').limit(300);
+  const cont = document.getElementById('chat-mensajes'); cont.innerHTML = '';
+  if (!error) (data || []).forEach(m => pintarMensajeChatGrupo(m));
+  cont.scrollTop = cont.scrollHeight;
+  delete GRUPOS.unread[id];
+  chatPintarInsignias();
+  await sb.from('chat_grupo_lecturas').upsert({ grupo_id:id, user_id:currentUser.userId, last_read_at:new Date().toISOString() });
+}
+function pintarMensajeChatGrupo(m){
+  const cont = document.getElementById('chat-mensajes');
+  const esMio = m.remitente_id === currentUser.userId;
+  const div = document.createElement('div');
+  div.style.cssText = `max-width:75%;padding:6px 9px;border-radius:9px;align-self:${esMio ? 'flex-end' : 'flex-start'};background:${esMio ? 'var(--green)' : 'var(--surface2,#2a2a2a)'};color:${esMio ? '#0a0a0a' : 'inherit'}`;
+  div.innerHTML = `${esMio ? '' : `<div style="font-size:9px;font-weight:800;opacity:.75;margin-bottom:1px">${esc(chatNombre(m.remitente_id))}</div>`}${esc(m.contenido)}<div style="font-size:8px;opacity:.6;margin-top:1px">${new Date(m.created_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</div>`;
+  cont.appendChild(div);
+  cont.scrollTop = cont.scrollHeight;
 }
 
 /* ── Tiempo real: solicitudes, mantenimiento y cuentas se refrescan solos (el servidor solo envía lo que cada rol puede ver) ── */
@@ -5965,7 +6100,7 @@ async function versionVigilar(){
 /* ── Estado del chat: mensajes sin leer, solicitudes de mensaje y avisos en vivo ── */
 const CHAT = { unread:{}, conex:{}, canal:null, timer:null };
 const chatNombre = id => (AV.dir[id] || {}).nombre || 'Alguien';
-function chatTotalSinLeer(){ return Object.values(CHAT.unread).reduce((a, n) => a + n, 0); }
+function chatTotalSinLeer(){ return Object.values(CHAT.unread).reduce((a, n) => a + n, 0) + Object.values(GRUPOS.unread || {}).reduce((a, n) => a + n, 0); }
 function chatSolicitudesPendientes(){ return Object.entries(CHAT.conex).filter(([, c]) => c.estado === 'pendiente' && c.destinatario_id === currentUser.userId).map(([id, c]) => ({ id, ...c })); }
 function chatPintarInsignias(){
   const n = chatTotalSinLeer() + chatSolicitudesPendientes().length;
@@ -5998,6 +6133,7 @@ async function chatIniciar(){
   const uid = currentUser.userId;
   await cargarDirectorioAvatares(); iniciarPresencia(); cargarCumpleanos();
   await chatCargarEstado();
+  await gruposCargar();
   if (CHAT.canal) sb.removeChannel(CHAT.canal);
   CHAT.canal = sb.channel('chat-' + uid)
     .on('postgres_changes', { event:'INSERT', schema:'public', table:'mensajes_chat', filter:`destinatario_id=eq.${uid}` }, async payload => {
@@ -6015,14 +6151,27 @@ async function chatIniciar(){
       if (c && c.estado === 'aceptada' && payload.eventType === 'UPDATE' && c.decidido_por && c.decidido_por !== uid) chatAviso(chatNombre(c.decidido_por) + ' aceptó tu solicitud', 'ya puedes escribirle');
       chatCargarEstado();
     })
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'mensajes_chat_grupo' }, async payload => {
+      const m = payload.new;
+      if (m.remitente_id === uid) return; // ya se pintó al enviarlo
+      const abierta = _chatWidgetAbierto && _grupoActivo && _grupoActivo.id === m.grupo_id;
+      if (abierta){ pintarMensajeChatGrupo(m); await sb.from('chat_grupo_lecturas').upsert({ grupo_id:m.grupo_id, user_id:uid, last_read_at:new Date().toISOString() }); return; }
+      GRUPOS.unread[m.grupo_id] = (GRUPOS.unread[m.grupo_id] || 0) + 1;
+      chatPintarInsignias();
+      const g = GRUPOS.lista.find(x => x.id === m.grupo_id);
+      chatAviso((g ? g.nombre : 'Grupo') + ' · ' + chatNombre(m.remitente_id), (m.contenido || '').slice(0, 80));
+    })
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'chat_grupo_miembros', filter:`user_id=eq.${uid}` }, () => gruposCargar().then(() => pintarContactos()))
+    .on('postgres_changes', { event:'DELETE', schema:'public', table:'chat_grupo_miembros' }, () => gruposCargar().then(() => pintarContactos()))
+    .on('postgres_changes', { event:'UPDATE', schema:'public', table:'chat_grupos' }, () => gruposCargar().then(() => pintarContactos()))
     .subscribe();
   if (CHAT.timer) clearInterval(CHAT.timer);
-  CHAT.timer = setInterval(chatCargarEstado, 60000);
+  CHAT.timer = setInterval(() => { chatCargarEstado(); gruposCargar(); }, 60000);
 }
 function chatDetener(){
   if (CHAT.canal){ try { sb.removeChannel(CHAT.canal); } catch(e){} CHAT.canal = null; }
   if (CHAT.timer){ clearInterval(CHAT.timer); CHAT.timer = null; }
-  CHAT.unread = {}; CHAT.conex = {};
+  CHAT.unread = {}; CHAT.conex = {}; GRUPOS.lista = []; GRUPOS.unread = {};
   const base = document.title.replace(/^\(\d+\)\s*/, ''); document.title = base;
 }
 async function chatResponder(id, accion){
@@ -6087,7 +6236,16 @@ function pintarMensajeChat(m){
 async function enviarMensajeChat(){
   const input = document.getElementById('chat-input');
   const texto = input.value.trim();
-  if (!texto || !_chatContactoActivo) return;
+  if (!texto) return;
+  if (_grupoActivo){
+    input.value = '';
+    const { data, error } = await sb.from('mensajes_chat_grupo').insert({ grupo_id:_grupoActivo.id, remitente_id:currentUser.userId, contenido:texto }).select().single();
+    if (error){ toast(error.message, 'error'); return; }
+    pintarMensajeChatGrupo(data);
+    await sb.from('chat_grupo_lecturas').upsert({ grupo_id:_grupoActivo.id, user_id:currentUser.userId, last_read_at:new Date().toISOString() });
+    return;
+  }
+  if (!_chatContactoActivo) return;
   input.value = '';
   const { data, error } = await sb.from('mensajes_chat').insert({
     remitente_id: currentUser.userId, destinatario_id: _chatContactoActivo.id, contenido: texto
@@ -14867,7 +15025,7 @@ function ctContactosHtml(){
 }
 function ctRefrescarLista(){ pintarContactos(true); }
 function pintarContactos(conservarFoco){
-  const html = ctCumpleHtml() + ctContactosHtml();
+  const html = ctGruposHtml() + ctCumpleHtml() + ctContactosHtml();
   document.querySelectorAll('.ct-panel').forEach(el => { el.innerHTML = html; });
   if (conservarFoco){ const i = [...document.querySelectorAll('#ct-q')].find(x => x.offsetParent !== null); if (i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
