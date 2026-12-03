@@ -325,9 +325,13 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 /* Bio muro: cada bloque es una tarjeta separada, estilo red social */
 #page-muro .muro-col .panel{border:1px solid var(--border2,var(--border));box-shadow:0 1px 4px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.02);border-radius:12px;overflow:hidden}
 #page-muro #muro-composer,#page-muro #muro-rojos:not(:empty),#page-muro #muro-aviso-asistencia:not(:empty){margin-bottom:18px}
-#page-muro #muro-celebraciones,#page-muro #muro-logros{margin-bottom:18px !important}
+#page-muro #muro-celebraciones:not(:empty){margin-bottom:18px !important}
 #page-muro #muro-list{gap:18px !important}
-.ct-aside{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 90px);overflow:auto}
+.ct-aside{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 90px);display:flex;flex-direction:column;gap:12px}
+.ct-aside .ct-panel{overflow-y:auto;max-height:55vh;flex-shrink:0}
+.ct-aside #muro-logros{flex:1;min-height:0;overflow:hidden}
+.ct-aside #muro-logros:empty{display:none}
+#muro-logros-scroll{overflow:hidden;flex:1;min-height:0}
 @media(max-width:1100px){#page-muro.active{display:block}.ct-aside{display:none}}
 .ct-tit{font-family:var(--head);font-size:14px;font-weight:800;color:var(--text2);margin:2px 0 8px}
 .ct-head{display:flex;align-items:center;margin-bottom:6px}
@@ -1757,11 +1761,10 @@ select.form-input option{background:var(--bg2)}
     </div>
     <div id="muro-aviso-asistencia"></div>
     <div id="muro-celebraciones" style="margin-bottom:14px"></div>
-    <div id="muro-logros" style="margin-bottom:14px"></div>
     <div id="muro-list" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>
     </div>
-    <aside class="ct-aside"><div class="ct-panel"></div></aside>
+    <aside class="ct-aside"><div class="ct-panel"></div><div id="muro-logros"></div></aside>
   </div>
 
   <!-- SEGURIDAD (SHE) -->
@@ -12748,8 +12751,29 @@ async function renderLogrosMuro(){
   const { data } = await sb.from('insignias_ganadas').select('user_id,codigo,nombre_usuario,ganada_en').order('ganada_en', { ascending:false }).limit(8);
   const filas = (data || []).map(x => ({ x, l:LOGROS.find(l => l.c === x.codigo) })).filter(r => r.l);
   if (!filas.length){ box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="panel" style="padding:12px 14px"><div style="font-family:var(--head);font-size:12px;font-weight:800;margin-bottom:8px">🏆 Logros del equipo</div>` +
-    filas.map(({ x, l }) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)">${avatarHtml(x.user_id, x.nombre_usuario || '—', 34)}<div style="flex:1;min-width:0;font-size:12px"><strong>${esc(x.nombre_usuario || '—')}</strong> desbloqueó <strong>«${esc(l.n)}»</strong><div style="font-size:10px;color:var(--text3)">${tiempoRel(x.ganada_en)}</div></div>${logroMedalla(l, true, 34)}</div>`).join('') + `</div>`;
+  // El panel vive en el aside, sobre el botón de chat flotante; la lista hace scroll
+  // automático sola (sin barra de scroll) para no quitarle espacio al feed de publicaciones.
+  box.innerHTML = `<div class="panel" style="padding:12px 14px;height:100%;display:flex;flex-direction:column">
+    <div style="font-family:var(--head);font-size:12px;font-weight:800;margin-bottom:8px;flex-shrink:0">🏆 Logros del equipo</div>
+    <div id="muro-logros-scroll">` +
+    filas.map(({ x, l }) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border)">${avatarHtml(x.user_id, x.nombre_usuario || '—', 34)}<div style="flex:1;min-width:0;font-size:12px"><strong>${esc(x.nombre_usuario || '—')}</strong> desbloqueó <strong>«${esc(l.n)}»</strong><div style="font-size:10px;color:var(--text3)">${tiempoRel(x.ganada_en)}</div></div>${logroMedalla(l, true, 34)}</div>`).join('') +
+    `</div></div>`;
+  iniciarAutoScrollLogros(document.getElementById('muro-logros-scroll'));
+}
+function iniciarAutoScrollLogros(el){
+  if (!el) return;
+  if (window._logrosScrollTimer) clearInterval(window._logrosScrollTimer);
+  // Si el contenido cabe sin desbordar, no hay nada que recorrer.
+  if (el.scrollHeight <= el.clientHeight + 2) return;
+  let pausado = false;
+  el.onmouseenter = () => pausado = true;
+  el.onmouseleave = () => pausado = false;
+  window._logrosScrollTimer = setInterval(() => {
+    if (!document.body.contains(el)) { clearInterval(window._logrosScrollTimer); return; }
+    if (pausado) return;
+    el.scrollTop += 0.6;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight) el.scrollTop = 0;
+  }, 35);
 }
 const INS_EV = { cumplimiento_total:'Mes con el 100% de parámetros', lavado_completo:'Lavado entregado con evidencia', lavado_tarde:'Lavado entregado fuera de fecha', lavado_incumplido:'Lavado sin evidencia en la fecha', checklist_omitido:'Checklist del día no entregado', checklist_llenado:'Checklist entregado', checkout_llenado:'Cierre del día entregado', checkout_omitido:'Cierre del día no entregado', reporte_con_evidencia:'Falla reportada con fotos', mant_respuesta_a_tiempo:'Respuesta en plazo con evidencia', mant_respuesta_tarde:'Respuesta fuera de plazo', mant_sin_respuesta:'Falla sin respuesta en plazo', mant_sin_evidencia_adjunta:'Respuesta sin foto ni folio' };
 function insNivel(t){
