@@ -1940,6 +1940,14 @@ select.form-input option{background:var(--bg2)}
         </div>
         <div id="equipos-body"></div>
       </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--blue)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M8 1v14M1 8h14"/></svg>
+          <div class="ph-title">Solicitudes de equipo</div>
+          <button class="ph-btn primary ml" data-cap="equipos" onclick="solNuevaEquipo()">+ Nueva solicitud</button>
+        </div>
+        <div id="sol-equipo-body" style="padding:14px"></div>
+      </div>
     </div>
 
     <!-- CONFIGURACIÓN -->
@@ -6914,20 +6922,38 @@ document.addEventListener('keydown', e => {
 // ═══════════════════════════════════════════════════════════════════
 // 3-DOT MENUS
 // ═══════════════════════════════════════════════════════════════════
-function closeDot3All(){ document.querySelectorAll('.dot3-menu').forEach(m => { m.classList.remove('open'); m.style.top=''; m.style.bottom=''; }); }
+function closeDot3All(){
+  document.querySelectorAll('.dot3-menu').forEach(m => {
+    m.classList.remove('open');
+    m.style.position = ''; m.style.top = ''; m.style.bottom = ''; m.style.left = ''; m.style.right = '';
+  });
+}
 document.addEventListener('click', e => { if (!e.target.closest('.dot3')) closeDot3All(); });
+/* Si la página se mueve (scroll) con un menú abierto, el botón se mueve y el menú (fixed) se
+   quedaría "flotando" en el lugar viejo — más simple cerrarlo, igual que al hacer clic afuera. */
+window.addEventListener('scroll', closeDot3All, true);
+window.addEventListener('resize', closeDot3All);
 function toggleDot3(id){
   const m = document.getElementById(id);
   const was = m.classList.contains('open');
   closeDot3All();
   if(was) return;
-  // Decide si abre hacia abajo o hacia arriba según el espacio disponible
-  m.style.top = ''; m.style.bottom = '';
   m.classList.add('open');
-  const r = m.getBoundingClientRect();
-  if (r.bottom > window.innerHeight - 8){
-    m.style.top = 'auto';
-    m.style.bottom = '30px';
+  /* El menú vivía con position:absolute dentro de la fila (.dot3), por lo que en algunas filas
+     quedaba atrapado "debajo" de las filas siguientes (cada fila de la tabla pinta su propio
+     fondo/texto encima de él, aunque su z-index fuera alto — el absolute solo se compara dentro
+     de ese contexto local). Al volverlo position:fixed, calculado aquí con las coordenadas reales
+     del botón ⋮, el menú se pinta relativo a toda la ventana y ya no queda tapado por ninguna fila. */
+  const btn = m.previousElementSibling;
+  if (btn && btn.getBoundingClientRect){
+    m.style.position = 'fixed'; m.style.top = '0px'; m.style.left = '0px'; m.style.right = 'auto'; m.style.bottom = '';
+    const br = btn.getBoundingClientRect();
+    const mr = m.getBoundingClientRect(); // ya visible (aunque mal ubicado) — aquí sí mide su tamaño real
+    let left = br.right - mr.width; if (left < 4) left = 4;
+    let top = br.bottom + 4;
+    if (top + mr.height > window.innerHeight - 8) top = br.top - mr.height - 4; // no cabe abajo: abre hacia arriba
+    m.style.left = left + 'px';
+    m.style.top = Math.max(4, top) + 'px';
   }
 }
 
@@ -9210,6 +9236,7 @@ function renderEquipos(){
     </div>`;
   }).join('');
   applyRoleVisibility();
+  renderSolicitudesEquipo();
 }
 
 // ── Alta / Edición de equipo ──────────────────────────────────────
@@ -12856,7 +12883,8 @@ const SOL_TIPOS = {
   capacitacion:         { t:'Capacitación',                 ap:'rh',        campos:[['curso','Curso o tema','text']] },
   cambio_ayudante:      { t:'Cambio de ayudante',           ap:'operativo', campos:[['ayudante','Ayudante que solicitas (opcional)','text']] },
   sugerencia_queja:     { t:'Sugerencia o queja',           ap:'rh',        campos:[] },
-  baja_personal:        { t:'Baja de personal',             ap:'rh',        campos:[] }
+  baja_personal:        { t:'Baja de personal',             ap:'rh',        campos:[] },
+  equipo_movil:         { t:'Equipo móvil o celular para unidad', ap:'operativo', campos:[['unidad','Unidad (BAK-XX) para la que es el equipo','text'],['motivo','Motivo','sel:Nuevo ingreso,Equipo dañado,Equipo perdido,Línea nueva,Otro']] }
 };
 /* Evidencia por tipo (el servidor aplica la misma regla) */
 const SOL_EV = { combustible:'requerida', falla_urgente:'requerida', incapacidad:'requerida', viaticos:'requerida', permiso:'opcional', material_unidad:'opcional', epp_uniforme:'opcional', cambio_unidad:'opcional' };
@@ -12921,9 +12949,46 @@ async function renderSolicitudes(){
 }
 function solNueva(){
   finModal('Nueva solicitud',
-    finSelect('¿Qué necesitas?', 'sl-tipo', Object.entries(SOL_TIPOS).filter(([k]) => k !== 'baja_personal').map(([k, v]) => [k, v.t]), 'combustible').replace('<select ', '<select onchange="solCampos()" ') +
+    finSelect('¿Qué necesitas?', 'sl-tipo', Object.entries(SOL_TIPOS).filter(([k]) => k !== 'baja_personal' && k !== 'equipo_movil').map(([k, v]) => [k, v.t]), 'combustible').replace('<select ', '<select onchange="solCampos()" ') +
     '<div id="sl-campos"></div>' + finArea('Detalle de tu solicitud', 'sl-det', ''), solEnviar, 'Enviar solicitud');
   solCampos();
+}
+/* Solicitud de equipo/celular para una unidad — entra desde el panel del inventario de equipos
+   móviles (misma sección que pidió Marco), en vez del selector genérico de "Nueva solicitud".
+   Usa el mismo tipo 'equipo_movil' y el mismo flujo de aprobación (solEnviar/solResolver), así
+   que la aprueba el Gerente Operativo igual que el resto de solicitudes operativas. */
+function solNuevaEquipo(){
+  const def = SOL_TIPOS.equipo_movil;
+  finModal('Nueva solicitud de equipo',
+    '<input type="hidden" id="sl-tipo" value="equipo_movil">' +
+    `<div style="font-size:11px;color:var(--text3);margin:-4px 0 10px">La aprueba: <strong>${esc(SOL_AP[def.ap])}</strong></div>` +
+    def.campos.map(([k, l, t]) => t.startsWith('sel:') ? finSelect(l, 'sl-f-' + k, t.slice(4).split(',').map(x => [x, x]), '') : solCampoHtml(k, l, t)).join('') +
+    finArea('Detalle (modelo, para quién es, etc.)', 'sl-det', ''),
+    solEnviar, 'Enviar solicitud');
+}
+/* Panel de "Solicitudes de equipo" dentro de la página de Equipos móviles — mismas solicitudes
+   que viven en solicitudes_op (tipo 'equipo_movil'), pero mostradas aquí para no tener que ir
+   a la página general de Solicitudes a revisarlas. */
+async function renderSolicitudesEquipo(){
+  const cont = document.getElementById('sol-equipo-body'); if (!cont) return;
+  const { data, error } = await sb.from('solicitudes_op').select('*').eq('tipo', 'equipo_movil').order('created_at', { ascending:false }).limit(50);
+  if (error){ cont.innerHTML = '<div class="empty-sub" style="padding:16px">No se pudieron cargar las solicitudes.</div>'; return; }
+  const lista = data || [];
+  const tag = e => e === 'aprobada' ? '<span class="tag g">Aprobada</span>' : e === 'rechazada' ? '<span class="tag r">Rechazada</span>' : '<span class="tag a">Pendiente</span>';
+  if (!lista.length){ cont.innerHTML = '<div class="empty-sub" style="padding:16px">Aún no hay solicitudes de equipo.</div>'; return; }
+  cont.innerHTML = lista.map(s => {
+    const puede = s.estatus === 'pendiente' && solPuedeResolver(s.aprobador);
+    return `<div class="panel" style="padding:12px 14px;margin-bottom:8px">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
+        <span class="tag b">Unidad ${esc(s.datos?.unidad || '—')}</span>${tag(s.estatus)}
+        <span style="font-size:10px;color:var(--text3);margin-left:auto">${opFechaHora(s.created_at)}</span>
+      </div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:4px">${esc(s.solicitante_nombre || '—')}${s.datos?.motivo ? ' · ' + esc(s.datos.motivo) : ''}</div>
+      ${s.detalle ? `<div style="font-size:12.5px;white-space:pre-wrap">${esc(s.detalle)}</div>` : ''}
+      ${s.estatus === 'rechazada' && s.motivo ? `<div style="font-size:12px;margin-top:6px"><strong>Motivo del rechazo:</strong> ${esc(s.motivo)}</div>` : ''}
+      ${puede ? `<div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm primary" onclick="solResolver('${esc(s.id)}',true)">Aprobar</button><button class="btn sm danger" onclick="solResolver('${esc(s.id)}',false)">Rechazar</button></div>` : ''}
+    </div>`;
+  }).join('');
 }
 function solCampos(){
   const def = SOL_TIPOS[fv('sl-tipo')]; if (!def) return;
@@ -13009,7 +13074,11 @@ async function solEnviar(){
   if (error){ if (paths.length) await sb.storage.from('solicitudes').remove(paths); return finErr(error.message); }
   toast('Solicitud enviada', 'success'); renderSolicitudes();
 }
-function solRefrescar(){ if (document.getElementById('page-mantenimiento')?.classList.contains('active')) renderMantenimiento(); else renderSolicitudes(); }
+function solRefrescar(){
+  if (document.getElementById('page-mantenimiento')?.classList.contains('active')) renderMantenimiento();
+  else if (document.getElementById('page-equipos')?.classList.contains('active')) renderSolicitudesEquipo();
+  else renderSolicitudes();
+}
 async function solResolver(id, aprobar){
   if (aprobar){
     confirmar('¿Aprobar esta solicitud?', 'Aprobar solicitud', async () => {
