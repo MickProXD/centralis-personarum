@@ -11202,6 +11202,10 @@ function muroResumenReacciones(p){
   const emos = MURO_REAC.filter(([k]) => rs.some(r => (r.tipo || 'me_gusta') === k)).map(([, e]) => e).join('');
   return `${emos} ${rs.length}`;
 }
+function muroFijadoActivo(p){
+  if (!p.fijado) return false;
+  return (Date.now() - new Date(p.created_at).getTime()) < 24 * 60 * 60 * 1000;
+}
 async function renderMuro(){
   const esRH = muroEsRHoDir();
   const comp = document.getElementById('muro-composer');
@@ -11217,11 +11221,19 @@ async function renderMuro(){
   await renderCelebracionesMuro();
 
   const [{ data: pubs }, { data: reacciones }, { data: comentarios }] = await Promise.all([
-    sb.from('publicaciones').select('*').order('fijado', { ascending:false }).order('created_at', { ascending:false }),
+    sb.from('publicaciones').select('*').order('created_at', { ascending:false }),
     sb.from('publicacion_reacciones').select('*'),
     sb.from('publicacion_comentarios').select('*').order('created_at')
   ]);
-  MURO.pubs = pubs || []; MURO.reacs = reacciones || []; MURO.coms = comentarios || [];
+  // "Fijado" solo manda sobre el orden cronológico durante 24h desde su creación;
+  // después de eso, la publicación entra al orden normal por fecha (más nueva arriba).
+  const lista = pubs || [];
+  lista.sort((a, b) => {
+    const af = muroFijadoActivo(a), bf = muroFijadoActivo(b);
+    if (af !== bf) return af ? -1 : 1;
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+  MURO.pubs = lista; MURO.reacs = reacciones || []; MURO.coms = comentarios || [];
   const cont = document.getElementById('muro-list');
   if (!MURO.pubs.length){
     cont.innerHTML = '<div class="empty" style="padding:30px"><div class="empty-sub">Sin publicaciones aún</div></div>';
@@ -11239,7 +11251,7 @@ async function renderMuro(){
         ${avatarHtml(p.autor_id, p.autor_nombre, 40)}
         <div style="min-width:0;flex:1">
           <div style="font-size:13px;font-weight:700;color:var(--text)">${esc(p.autor_nombre||'—')}</div>
-          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag b" style="padding:1px 6px">${esc(p.categoria)}</span>${p.fijado ? ' · 📌 Fijado' : ''}</div>
+          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag b" style="padding:1px 6px">${esc(p.categoria)}</span>${muroFijadoActivo(p) ? ' · 📌 Fijado' : ''}</div>
         </div>
         ${esRH ? `<button class="btn sm danger" title="Eliminar" onclick="event.stopPropagation();eliminarPublicacion('${p.id}')">🗑</button>` : ''}
       </div>
