@@ -2709,7 +2709,7 @@ select.form-input option{background:var(--bg2)}
       <label class="form-lbl req">Rol de la cuenta</label>
       <select class="form-input" id="aps-role" onchange="camposRol('aps')" style="margin-bottom:10px">
         <option value="supervisor" selected>Gerente Operativo</option>
-        <option value="supervisor_foraneo">Supervisor Foráneo (sede fuera de zona metropolitana)</option>
+        <option value="supervisor_foraneo">Supervisor Foráneo (sede foránea, según indique Dirección)</option>
         <option value="monitoreo">Monitoreo (Flota/Equipos)</option>
         <option value="mantenimiento">Mantenimiento (solo solicitudes de mantenimiento)</option>
             <option value="administracion">Gerente Administrativo</option>
@@ -4248,7 +4248,9 @@ const CAPS = {
     reportes:'own', actas:'own_sites', firmaAsistencia:true, equipos:true
   },
   // Supervisor Foráneo: igual que Gerente Operativo (misma sede propia, misma flota/equipos/personal),
-  // pero para sedes fuera de la zona metropolitana. A pedido de Marco (3 dic 2026) tiene PERMISOS REDUCIDOS:
+  // pero para sedes que Marco/Dirección designen explícitamente como foráneas (fuera de la zona
+  // metropolitana) — NO es una clasificación automática por geolocalización/distancia, es manual,
+  // según quien Marco indique en cada caso. A pedido de Marco (3 dic 2026) tiene PERMISOS REDUCIDOS:
   // no aprueba permisos/vacaciones de su gente (permisos:false, sin la página "permisos") y no ve finanzas/procesos.
   supervisor_foraneo: {
     pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
@@ -4709,7 +4711,7 @@ const VISTAS = [
   { role:'administrativo', area:'finanzas',  t:'Administrativo · Control de gastos', d:'Captura facturas y solicitudes; da seguimiento a pagos. Calendario en lectura.' },
   { role:'administrativo', area:'operativa', t:'Administrativo · Operativa', d:'Consulta flota, rutas, documentos, equipos y mantenimiento en solo lectura. Sin acceso a Control de gastos.' },
   { role:'supervisor',     t:'Gerente Operativo',         d:'Sedes, personal de sus sedes, flota, mantenimiento e inventario.' },
-  { role:'supervisor_foraneo', t:'Supervisor Foráneo',    d:'Igual que Gerente Operativo, para sedes fuera de la zona metropolitana. Sin permisos/vacaciones ni finanzas.' },
+  { role:'supervisor_foraneo', t:'Supervisor Foráneo',    d:'Igual que Gerente Operativo, para sedes que Dirección indique como foráneas (fuera de la zona metropolitana). Sin permisos/vacaciones ni finanzas.' },
   { role:'she',            t:'SHE · Seguridad y Ambiente', d:'Reportes de seguridad con semáforo, avisos, alertas de caducidad y solicitudes de gasto.' },
   { role:'monitoreo',      t:'Monitoreo',                 d:'Flota, documentos y equipos. Sin acceso a personal.' },
   { role:'mantenimiento',  t:'Mantenimiento',             d:'Solo solicitudes de mantenimiento aprobadas: avance por etapas e informes de reparación.' },
@@ -4824,7 +4826,7 @@ const SOL_DETERMINANTES_POR_PUESTO = {
   ayudante_general: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
   operador: { lbl:'¿Tu unidad es de planta o de relevo?', ops:[ ['planta','De planta'], ['relevo','De relevo'] ] },
   mantenimiento_instalaciones: { lbl:'¿Cuál de las dos?', ops:[ ['limpieza','Limpieza'], ['mantenimiento_general','Mantenimiento general de instalaciones'] ] },
-  gerente_operativo: { lbl:'¿Tu sede está en la zona metropolitana (nuestra base) o es foránea?', ops:[ ['metropolitana','Zona metropolitana'], ['foranea','Foránea'] ] },
+  gerente_operativo: { lbl:'¿Dirección ya te indicó que tu sede es foránea (fuera de la zona metropolitana)?', ops:[ ['metropolitana','No, es zona metropolitana'], ['foranea','Sí, Dirección me indicó que es foránea'] ] },
   mecanico: { lbl:'¿Qué tipo de mantenimiento realizas?', ops:[ ['preventivo','Preventivo'], ['correctivo','Correctivo'], ['ambos','Ambos'] ] },
   she: { lbl:'¿Área de enfoque?', ops:[ ['seguridad','Seguridad'], ['higiene','Higiene'], ['medio_ambiente','Medio ambiente'] ] }
 };
