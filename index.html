@@ -326,7 +326,7 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 #page-muro .muro-col{min-width:0}
 /* Bio muro: cada bloque es una tarjeta separada, estilo red social */
 #page-muro .muro-col .panel{border:1px solid var(--border2,var(--border));box-shadow:0 1px 4px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.02);border-radius:12px;overflow:hidden}
-#page-muro #muro-composer,#page-muro #muro-rojos:not(:empty),#page-muro #muro-aviso-asistencia:not(:empty){margin-bottom:18px}
+#page-muro #muro-composer,#page-muro #muro-rojos:not(:empty),#page-muro #muro-aviso-asistencia:not(:empty),#page-muro #muro-apollo-aviso:not(:empty){margin-bottom:18px}
 #page-muro #muro-celebraciones:not(:empty){margin-bottom:18px !important}
 #page-muro #muro-list{gap:18px !important}
 .ct-aside{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 90px);display:flex;flex-direction:column;gap:12px}
@@ -1817,6 +1817,7 @@ select.form-input option{background:var(--bg2)}
       <button class="btn sm ml" id="muro-filtro-btn" style="display:none" onclick="abrirFiltroPalabras()">🛡 Filtro de palabras</button>
     </div>
     <div id="muro-rojos"></div>
+    <div id="muro-apollo-aviso"></div>
     <div id="muro-general">
     <div id="muro-composer" class="panel" style="display:none;padding:12px 14px">
       <div style="display:flex;gap:10px;align-items:center">
@@ -12489,6 +12490,7 @@ async function renderMuro(){
     return new Date(b.created_at) - new Date(a.created_at);
   });
   MURO.pubs = lista; MURO.reacs = reacciones || []; MURO.coms = comentarios || [];
+  renderApolloAvisoSeguridad();
   const cont = document.getElementById('muro-list');
   if (!MURO.pubs.length){
     cont.innerHTML = '<div class="empty" style="padding:30px"><div class="empty-sub">Sin publicaciones aún</div></div>';
@@ -12527,6 +12529,21 @@ async function renderMuro(){
   if (MURO.abierta) pintarPublicacion(MURO.abierta);
 }
 
+/* Apollo "presenta" los avisos de seguridad de SHE con una burbuja llamativa arriba del Muro
+   (mismo componente de burbujas del Manual, pose "alto" = advertencia). Es presentación dentro
+   de Bio-centralis; cuando se reactive el bot de WhatsApp, puede tomar esta misma lista
+   (publicaciones categoria='Seguridad') para reenviarla ahí también. */
+async function renderApolloAvisoSeguridad(){
+  const cont = document.getElementById('muro-apollo-aviso'); if (!cont) return;
+  const desde = new Date(Date.now() - 2 * 864e5).toISOString(); // últimas 48h
+  const recientes = MURO.pubs.filter(p => p.categoria === 'Seguridad' && p.created_at >= desde && p.autor_id !== currentUser.userId);
+  if (!recientes.length){ cont.innerHTML = ''; return; }
+  const u = recientes[0]; // MURO.pubs ya viene ordenada por fecha (más nueva primero)
+  const etiqueta = u.tipo_aviso ? (SHE_AVISO_TIPOS[u.tipo_aviso] || u.tipo_aviso).toLowerCase() : 'un aviso';
+  cont.innerHTML = apolloBubble('alto', `<p><strong>¡Nuevo aviso de seguridad!</strong> ${esc(u.autor_nombre || 'SHE')} publicó ${esc(etiqueta)}${recientes.length > 1 ? ` (y ${recientes.length - 1} más en estos días)` : ''}. ¡Échale un ojo! 🦺</p>
+    <button class="btn sm primary" style="margin-top:6px" onclick="abrirPublicacion('${u.id}')">Ver publicación</button>`);
+}
+
 async function reaccionarMuro(pubId, tipo){
   const mia = MURO.reacs.find(r => r.publicacion_id === pubId && r.usuario_id === currentUser.userId);
   let error;
@@ -12557,6 +12574,11 @@ function pintarPublicacion(id){
   const im = (p.imagenes || []).map(r => AV.blobs['muro/' + r]).filter(Boolean);
   const n = im.length;
   const porTipo = MURO_REAC.map(([k, e, l]) => ({ e, l, n: MURO.reacs.filter(r => r.publicacion_id === id && (r.tipo || 'me_gusta') === k).length })).filter(x => x.n);
+  // Detalle de quién reaccionó y con qué — solo Dirección/RH lo ven (decisión 4-dic-2026)
+  const detalleReac = esRH ? MURO.reacs.filter(r => r.publicacion_id === id).map(r => {
+    const info = MURO_REAC.find(([k]) => k === (r.tipo || 'me_gusta'));
+    return { nombre: (AV.dir[r.usuario_id] || {}).nombre || 'Alguien', emo: info ? info[1] : '👍' };
+  }) : [];
   body.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
       ${avatarHtml(p.autor_id, p.autor_nombre, 44)}
@@ -12566,6 +12588,10 @@ function pintarPublicacion(id){
     ${p.contenido ? `<div style="font-size:15px;line-height:1.55;white-space:pre-wrap;margin-bottom:12px">${esc(p.contenido)}</div>` : ''}
     ${n ? `<div style="display:grid;grid-template-columns:${n === 1 ? '1fr' : '1fr 1fr'};gap:3px;margin-bottom:12px">${im.map((u, i) => `<img src="${u}" alt="" onclick="verImagenMuro(this.src)" style="width:100%;display:block;cursor:zoom-in;object-fit:cover;border-radius:6px;${n === 1 ? 'max-height:480px' : 'height:200px'};${n === 3 && i === 0 ? 'grid-column:1/3;' : ''}">`).join('')}</div>` : ''}
     <div style="font-size:11px;color:var(--text3);padding:2px 0 8px">${porTipo.length ? porTipo.map(x => `${x.e} ${x.n}`).join(' · ') : 'Sé el primero en reaccionar'}</div>
+    ${detalleReac.length ? `<div style="font-size:11px;color:var(--text2);margin-bottom:10px;padding:8px 10px;background:var(--surface2,#2a2a2a);border-radius:8px">
+      <div style="font-weight:800;margin-bottom:4px;color:var(--text3);font-size:10px;text-transform:uppercase;letter-spacing:.3px">Quién reaccionó · solo Dirección/RH</div>
+      ${detalleReac.map(d => `<div style="padding:2px 0">${esc(d.nombre)} ${d.emo}</div>`).join('')}
+    </div>` : ''}
     <div style="display:flex;gap:4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:4px 0;margin-bottom:12px">${muroBarraReacciones(p)}</div>
     <div style="font-family:var(--head);font-size:11px;font-weight:800;margin-bottom:8px">Comentarios (${coms.length})</div>
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -14548,10 +14574,14 @@ async function renderBell(marcarLeidas){
   if (!currentUser) return;
   const visto = bellVisto();
   const desde3 = new Date(Date.now() - 3 * 864e5).toISOString();
-  const [fel, pend, res] = await Promise.all([
+  const desde5 = new Date(Date.now() - 5 * 864e5).toISOString();
+  const [fel, pend, res, segPubs] = await Promise.all([
     sb.from('felicitaciones').select('*').eq('para_usuario_id', currentUser.userId).order('created_at', { ascending:false }).limit(30).then(r => r.data || [], () => []),
     bellPendientes().catch(() => []),
-    sb.from('solicitudes_op').select('tipo,estatus,resuelto_en,motivo').eq('solicitante', currentUser.userId).not('resuelto_en', 'is', null).gte('resuelto_en', desde3).order('resuelto_en', { ascending:false }).limit(8).then(r => r.data || [], () => [])
+    sb.from('solicitudes_op').select('tipo,estatus,resuelto_en,motivo').eq('solicitante', currentUser.userId).not('resuelto_en', 'is', null).gte('resuelto_en', desde3).order('resuelto_en', { ascending:false }).limit(8).then(r => r.data || [], () => []),
+    // Avisos de seguridad de SHE en el Bio-Muro: van a TODOS (son de seguridad), últimos 5 días
+    sb.from('publicaciones').select('id,autor_id,autor_nombre,tipo_aviso,created_at').eq('categoria', 'Seguridad').gte('created_at', desde5).order('created_at', { ascending:false }).limit(10)
+      .then(r => (r.data || []).filter(p => p.autor_id !== currentUser.userId), () => [])
   ]);
   let rojos = [];
   if (typeof sheVeTodo === 'function' && sheVeTodo()){
@@ -14565,13 +14595,14 @@ async function renderBell(marcarLeidas){
   if (rojos.length) h += sec('Seguridad') + rojos.map(r => `<div class="bell-it" onclick="bellIr('seguridad')" style="border-left:4px solid #d64545"><span><strong>Riesgo rojo abierto</strong> · ${esc(r.lugar)}<div style="color:var(--text3);font-size:10px;margin-top:2px">${esc(r.folio)} · ${new Date(r.created_at).toLocaleString('es-MX')}</div></span></div>`).join('');
   const novedades = [
     ...res.map(r => ({ ts:r.resuelto_en, pg:'solicitudes', html:`Tu solicitud de <strong>${esc((SOL_TIPOS[r.tipo] || { t:r.tipo }).t.toLowerCase())}</strong> fue <strong>${r.estatus === 'aprobada' ? 'aprobada' : 'rechazada'}</strong>${r.estatus === 'rechazada' && r.motivo ? `<div style="color:var(--text3);font-size:10px;margin-top:2px">Motivo: ${esc(r.motivo)}</div>` : ''}` })),
-    ...fel.map(f => ({ ts:f.created_at, pg:null, html:esc(f.mensaje), leida:f.leida }))
+    ...fel.map(f => ({ ts:f.created_at, pg:null, html:esc(f.mensaje), leida:f.leida })),
+    ...segPubs.map(p => ({ ts:p.created_at, pg:'muro', html:`🦺 <strong>${esc(p.autor_nombre || 'SHE')}</strong> publicó un aviso de seguridad${p.tipo_aviso ? ': ' + esc(SHE_AVISO_TIPOS[p.tipo_aviso] || p.tipo_aviso) : ''}` }))
   ].sort((a, b) => new Date(b.ts) - new Date(a.ts));
   if (novedades.length) h += sec('Novedades') + novedades.map(n => `<div class="bell-it" ${n.pg ? `onclick="bellIr('${n.pg}')"` : 'style="cursor:default"'}><span>${n.html}<div style="color:var(--text3);font-size:10px;margin-top:2px">${new Date(n.ts).toLocaleString('es-MX')}</div></span></div>`).join('');
   if (!h) h = '<div class="empty" style="padding:18px;font-size:12px">Todo al día. No tienes pendientes.</div>';
   cont.innerHTML = h;
 
-  const nuevas = res.filter(r => !visto || r.resuelto_en > visto).length + fel.filter(f => !f.leida).length;
+  const nuevas = res.filter(r => !visto || r.resuelto_en > visto).length + fel.filter(f => !f.leida).length + segPubs.filter(p => !visto || p.created_at > visto).length;
   const total = pend.reduce((a, p) => a + p.n, 0) + rojos.length + (marcarLeidas ? 0 : nuevas);
   const badge = document.getElementById('bell-badge');
   badge.style.display = total > 0 ? 'flex' : 'none';
