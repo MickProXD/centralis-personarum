@@ -14533,12 +14533,38 @@ let _bellWidgetAbierto = false;
 function toggleBellWidget(){
   _bellWidgetAbierto = !_bellWidgetAbierto;
   document.getElementById('bell-widget-panel').style.display = _bellWidgetAbierto ? 'block' : 'none';
-  if (_bellWidgetAbierto) renderBell(true);
+  if (_bellWidgetAbierto){
+    // Se oculta al instante al abrir la campana, sin esperar a que termine de recalcular
+    const badge = document.getElementById('bell-badge'); badge.style.display = 'none'; badge.textContent = '0';
+    renderBell(true);
+  }
 }
 function bellIr(pg){ if (_bellWidgetAbierto) toggleBellWidget(); if (pg === 'chat'){ if (!_chatWidgetAbierto) toggleChatWidget(); mostrarContactosChat(); return; } if (pg) nav(pg, null); }
 const bellKey = () => 'bio_bell_visto_' + (currentUser ? currentUser.userId : '');
 function bellVisto(){ try { return localStorage.getItem(bellKey()) || ''; } catch(e){ return ''; } }
 function bellMarcarVisto(){ try { localStorage.setItem(bellKey(), new Date().toISOString()); } catch(e){} }
+
+/* Sonido de campana para notificaciones nuevas (dos tonos cortos, generados con Web Audio
+   — no depende de ningún archivo de audio). Suena solo cuando aparece algo genuinamente nuevo
+   desde el último recálculo, nunca al abrir el panel (eso ya las marca como vistas). */
+let _bellAudioCtx = null;
+function bellSonido(){
+  try {
+    if (!_bellAudioCtx) _bellAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (_bellAudioCtx.state === 'suspended') _bellAudioCtx.resume();
+    const ctx = _bellAudioCtx, t0 = ctx.currentTime;
+    [[880, 0, .12], [1175, .12, .16]].forEach(([freq, start, dur]) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(.0001, t0 + start);
+      gain.gain.exponentialRampToValueAtTime(.22, t0 + start + .015);
+      gain.gain.exponentialRampToValueAtTime(.0001, t0 + start + dur);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0 + start); osc.stop(t0 + start + dur + .02);
+    });
+  } catch(e){}
+}
+let _bellNuevasBase = null; // última cantidad de "nuevas" ya conocida, para solo sonar con incrementos reales
 
 async function bellPendientes(){
   const out = [], hoy = hoyLocal(), r = currentUser.role, uid = currentUser.userId;
@@ -14619,13 +14645,19 @@ async function renderBell(marcarLeidas){
   cont.innerHTML = h;
 
   const nuevas = res.filter(r => !visto || r.resuelto_en > visto).length + fel.filter(f => !f.leida).length + segPubs.filter(p => !visto || p.created_at > visto).length;
-  const total = pend.reduce((a, p) => a + p.n, 0) + rojos.length + (marcarLeidas ? 0 : nuevas);
+  // Al abrir la campana (marcarLeidas) la burbuja se vacía por completo; en los recálculos de
+  // fondo vuelve a reflejar lo que de verdad sigue pendiente o es nuevo.
+  const total = marcarLeidas ? 0 : (pend.reduce((a, p) => a + p.n, 0) + rojos.length + nuevas);
   const badge = document.getElementById('bell-badge');
   badge.style.display = total > 0 ? 'flex' : 'none';
   badge.textContent = total > 99 ? '99+' : total;
   if (marcarLeidas){
     bellMarcarVisto();
     if (fel.some(f => !f.leida)) await sb.from('felicitaciones').update({ leida:true }).eq('para_usuario_id', currentUser.userId).eq('leida', false);
+    _bellNuevasBase = 0;
+  } else {
+    if (_bellNuevasBase !== null && nuevas > _bellNuevasBase) bellSonido();
+    _bellNuevasBase = nuevas;
   }
 }
 
