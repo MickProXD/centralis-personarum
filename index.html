@@ -284,8 +284,10 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 .bell-it:hover{background:var(--surface2)}
 .bell-n{flex-shrink:0;min-width:22px;height:22px;border-radius:999px;background:var(--amber,#e0a100);color:#111;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 6px}
 .audit-ico.b svg{color:var(--blue)}
-.ftbl-op .ftbl-hdr,.ftbl-op .ftbl-row{grid-template-columns:32px 60px 1fr 100px 150px 70px}
-.ftbl-op .ftbl-hdr>:nth-child(n+7),.ftbl-op .ftbl-row>:nth-child(n+7){display:none}
+.ftbl-op .ftbl-hdr,.ftbl-op .ftbl-row{grid-template-columns:32px 60px 1fr 100px 150px 70px 54px 54px 54px}
+/* Los 3 indicadores de vigencia (Póliza/Verif./Circ.) quedan visibles para todo rol con
+   acceso a Flota, incluido operador: son el estado documental de SU unidad, no una acción
+   administrativa. Antes nth-child(n+7) los ocultaba también; ya no. */
 .sem-hint{border-left:5px solid var(--lgc,#e0a100);background:var(--surface2,#2a2a2a);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.45;margin:-2px 0 10px}
 .sem-hint b{display:block;font-family:var(--head);font-size:11px;margin-bottom:2px}
 /* Logros (insignias estilo consola) */
@@ -1155,6 +1157,18 @@ select.form-input option{background:var(--bg2)}
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M10.5 2.5a3.5 3.5 0 00-3.2 4.8L2.5 12.1a1.3 1.3 0 001.8 1.8l4.8-4.8a3.5 3.5 0 004.8-3.2l-2.2 2.2-2-.5-.5-2 2.2-2.2c-.3-.2-.6-.9-.9-.9z"/></svg>
           Mantenimiento <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
         </div>
+        <div class="sb-item" data-page="combustible" onclick="nav('combustible',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
+          Combustibles
+        </div>
+        <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
+          Bandeja de Monitoreo <span id="bdg-bandeja" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+        </div>
+        <div class="sb-item" data-page="casetas" onclick="nav('casetas',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="8" rx="1.3"/><path d="M5 5V3.5a1.5 1.5 0 013 0V5M9 5V3.5a1.5 1.5 0 013 0V5"/></svg>
+          Casetas <span id="bdg-casetas" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+        </div>
       </div>
     </div>
     <div class="sb-subgrp" data-subgrp="docs-gastos">
@@ -1728,6 +1742,7 @@ select.form-input option{background:var(--bg2)}
       <span style="font-size:11px;color:var(--text3)" id="rt-actualizado"></span>
       <div class="ml" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <button class="btn primary" id="rt-btn-crear" style="display:none" onclick="abrirCrearRuta()">＋ Crear ruta</button>
+        <button class="btn" id="rt-btn-hooklift" style="display:none" onclick="abrirAsignarHooklift()">＋ Asignar Hooklift</button>
         <input class="form-input" type="date" id="rt-fecha" style="width:auto" onchange="renderRutas()">
         <button class="btn" onclick="rtDescargarCSV()">⬇ Órdenes del día (Excel)</button>
         <button class="btn" onclick="rtImprimir()">🖨 Comprobantes con fotos y firmas (PDF)</button>
@@ -1938,6 +1953,17 @@ select.form-input option{background:var(--bg2)}
 
     <!-- AUDITORÍA -->
     <div id="page-auditoria" class="page fadein">
+      <!-- Informe semanal de Monitoreo: vive aquí (no en pantalla aparte) por pedido de
+           Marco (4-dic-2026). Se recalcula al momento de abrir esta pantalla — siempre
+           muestra el corte de la semana en curso, sin depender de un envío programado. -->
+      <div class="panel" style="margin-bottom:14px">
+        <div class="ph">
+          <svg fill="none" stroke="var(--blue)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
+          <div class="ph-title">Informe semanal de Monitoreo</div>
+          <div style="font-size:10px;color:var(--text3);margin-left:auto" id="band-informe-rango">—</div>
+        </div>
+        <div id="band-informe-body" style="padding:14px"></div>
+      </div>
       <div class="row" style="margin-bottom:14px">
         <div style="font-family:var(--head);font-size:13px;font-weight:800;color:var(--text2)">Bitácora del sistema · todos los cambios registrados</div>
         <div class="ml" style="display:flex;gap:8px">
@@ -1992,6 +2018,123 @@ select.form-input option{background:var(--bg2)}
       </div>
     </div>
 
+    <!-- COMBUSTIBLES ─ módulo unificado de BioCombustibles dentro de Bio-centralis (dic 2026).
+         Chofer ve solo sus propias autorizaciones (RLS por unidad); los roles de flota
+         (monitoreo/supervisor/supervisor_regional/direccion_ceo, cap "fleet") ven y
+         gestionan todas, pueden crear nuevas autorizaciones y confirmar la carga. -->
+    <div id="page-combustible" class="page fadein">
+      <div class="metrics c4">
+        <div class="mcard g"><div class="mcard-lbl">Autorizaciones del mes</div><div class="mcard-val" id="comb-m-total">0</div><div class="mcard-sub" id="comb-m-total-sub">—</div></div>
+        <div class="mcard b"><div class="mcard-lbl">Litros autorizados (mes)</div><div class="mcard-val" id="comb-m-litros">0</div><div class="mcard-sub">Suma del mes en curso</div></div>
+        <div class="mcard a"><div class="mcard-lbl">Pendientes de confirmar</div><div class="mcard-val" id="comb-m-pend">0</div><div class="mcard-sub">Cargas sin folio/ticket</div></div>
+        <div class="mcard"><div class="mcard-lbl">Confirmadas (mes)</div><div class="mcard-val" id="comb-m-conf">0</div><div class="mcard-sub">Con litros y ticket capturados</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
+          <div class="ph-title">Autorizaciones de combustible</div>
+          <input class="search-input" id="comb-search" placeholder="Buscar folio, unidad, operador…" oninput="renderCombustible()" style="width:200px">
+          <select class="form-input" id="comb-filter-estatus" onchange="renderCombustible()" style="width:150px;padding:5px 8px;font-size:11px">
+            <option value="">Todos los estatus</option>
+            <option value="pendiente">Pendientes de confirmar</option>
+            <option value="confirmada">Confirmadas</option>
+          </select>
+          <button class="ph-btn primary ml" data-cap="fleet" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
+        </div>
+        <!-- Cabecera de tabla -->
+        <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
+          <div></div>
+          <div>Folio</div>
+          <div>Unidad / Operador</div>
+          <div>Estación</div>
+          <div>Litros aut. / conf.</div>
+          <div>Fecha / hora</div>
+          <div>Estatus</div>
+        </div>
+        <div id="comb-body"></div>
+      </div>
+    </div>
+
+    <!-- BANDEJA DE MONITOREO ─ cola única de hallazgos detectados por Monitoreo (hoy a mano,
+         revisando Samsara; la carga automática es la Fase 4, todavía no construida).
+         Monitoreo DETECTA, DOCUMENTA y AVISA — nunca repara, sanciona ni decide gastos:
+         cuando un hallazgo de cámara es choque, el caso se valúa en SHE (Seguridad); cuando
+         es de mantenimiento, lo atienden y resuelven Gerente Operativo + supervisor operativo,
+         con su propio plazo y su propio golpe de Score si se vence. -->
+    <div id="page-bandeja" class="page fadein">
+      <div class="metrics c4">
+        <div class="mcard a"><div class="mcard-lbl">Abiertos</div><div class="mcard-val" id="band-m-abiertos">0</div><div class="mcard-sub">Nuevos + asignados + atendidos</div></div>
+        <div class="mcard r"><div class="mcard-lbl">Vencidos</div><div class="mcard-val" id="band-m-vencidos">0</div><div class="mcard-sub">Algún plazo ya se pasó</div></div>
+        <div class="mcard b"><div class="mcard-lbl">Notificados a SHE</div><div class="mcard-val" id="band-m-she">0</div><div class="mcard-sub">Choques pendientes de valuación</div></div>
+        <div class="mcard g"><div class="mcard-lbl">Cerrados (mes)</div><div class="mcard-val" id="band-m-cerrados">0</div><div class="mcard-sub">—</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
+          <div class="ph-title">Hallazgos</div>
+          <input class="search-input" id="band-search" placeholder="Buscar folio, unidad…" oninput="renderBandeja()" style="width:190px">
+          <select class="form-input" id="band-filter-origen" onchange="renderBandeja()" style="width:150px;padding:5px 8px;font-size:11px">
+            <option value="">Todos los orígenes</option>
+            <option value="camara">Cámara</option>
+            <option value="mantenimiento">Mantenimiento</option>
+            <option value="multa">Multa</option>
+          </select>
+          <select class="form-input" id="band-filter-estado" onchange="renderBandeja()" style="width:140px;padding:5px 8px;font-size:11px">
+            <option value="">Todos los estatus</option>
+            <option value="abiertos">Abiertos</option>
+            <option value="vencidos">Vencidos</option>
+            <option value="cerrados">Cerrados</option>
+          </select>
+          <button class="ph-btn primary ml" data-cap="fleet" onclick="abrirNuevoHallazgo()">+ Nuevo hallazgo</button>
+        </div>
+        <div class="ftbl-row" style="grid-template-columns:70px 120px 100px 1fr 1fr 110px 100px" id="band-head">
+          <div></div>
+          <div>Folio</div>
+          <div>Origen</div>
+          <div>Unidad / título</div>
+          <div>Responsable(s)</div>
+          <div>Plazo</div>
+          <div>Estatus</div>
+        </div>
+        <div id="band-body"></div>
+      </div>
+    </div>
+
+    <!-- CASETAS (Fase 3 Monitoreo, 4-dic-2026): comparación semanal manual Pase Connect vs
+         Samsara, solo unidades Hooklift/Skiploader ("vasculante"). Ninguno de los 2 sistemas
+         está conectado todavía — por eso los números se capturan a mano aquí cada semana. -->
+    <div id="page-casetas" class="page fadein">
+      <div class="metrics c4">
+        <div class="mcard"><div class="mcard-lbl">Unidades en alcance</div><div class="mcard-val" id="case-m-alcance">0</div><div class="mcard-sub">Hooklift / Skiploader</div></div>
+        <div class="mcard a"><div class="mcard-lbl">Con discrepancia</div><div class="mcard-val" id="case-m-disc">0</div><div class="mcard-sub">Pase Connect ≠ Samsara</div></div>
+        <div class="mcard r"><div class="mcard-lbl">Vencidas sin clasificar</div><div class="mcard-val" id="case-m-vencidas">0</div><div class="mcard-sub">Pasó el plazo de 48h</div></div>
+        <div class="mcard g"><div class="mcard-lbl">Clasificadas</div><div class="mcard-val" id="case-m-clasificadas">0</div><div class="mcard-sub">Esta semana</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--blue)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><rect x="2" y="5" width="12" height="8" rx="1.3"/><path d="M5 5V3.5a1.5 1.5 0 013 0V5M9 5V3.5a1.5 1.5 0 013 0V5"/></svg>
+          <div class="ph-title">Comparación semanal</div>
+          <select class="form-input" id="case-semana" onchange="renderCasetas()" style="width:170px;padding:5px 8px;font-size:11px"></select>
+          <select class="form-input" id="case-filter" onchange="renderCasetas()" style="width:170px;padding:5px 8px;font-size:11px">
+            <option value="">Todas</option>
+            <option value="sin_capturar">Sin capturar</option>
+            <option value="con_discrepancia">Con discrepancia</option>
+            <option value="vencidas">Vencidas</option>
+          </select>
+        </div>
+        <div class="ftbl-row" style="grid-template-columns:100px 1fr 90px 90px 90px 110px 1fr" id="case-head">
+          <div>Unidad</div>
+          <div>Tipo</div>
+          <div>Pase Connect</div>
+          <div>Samsara</div>
+          <div>Diferencia</div>
+          <div>Plazo</div>
+          <div>Clasificación</div>
+        </div>
+        <div id="case-body"></div>
+      </div>
+    </div>
+
     <!-- CONFIGURACIÓN -->
     <div id="page-configuracion" class="page fadein">
       <div class="cfg-grid">
@@ -2013,6 +2156,19 @@ select.form-input option{background:var(--bg2)}
               <label class="form-lbl">Urgente (días antes)</label><input class="form-input" type="number" id="cfg-d2">
               <label class="form-lbl">Crítico (días antes)</label><input class="form-input" type="number" id="cfg-d3">
               <button class="btn primary" style="width:100%;justify-content:center" onclick="guardarConfig()">Aplicar umbrales</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="ph"><div class="ph-title">Plazos de la Bandeja de Monitoreo</div></div>
+            <div style="padding:16px">
+              <label class="form-lbl">Asignar (cámara/multa/otros), horas</label><input class="form-input" type="number" id="cfg-mon-asignar">
+              <label class="form-lbl">Cerrar (cámara sin choque), horas</label><input class="form-input" type="number" id="cfg-mon-cerrar">
+              <label class="form-lbl">Cerrar multa, horas</label><input class="form-input" type="number" id="cfg-mon-multa">
+              <label class="form-lbl">Guardar evidencia de choque, horas</label><input class="form-input" type="number" id="cfg-mon-choque">
+              <label class="form-lbl">Atender mantenimiento, horas</label><input class="form-input" type="number" id="cfg-mon-mant-atender">
+              <label class="form-lbl">Resolver mantenimiento (desde que se atendió), horas</label><input class="form-input" type="number" id="cfg-mon-mant-resolver">
+              <label class="form-lbl">Clasificar discrepancia de casetas, horas</label><input class="form-input" type="number" id="cfg-mon-casetas">
+              <button class="btn primary" style="width:100%;justify-content:center" onclick="guardarConfig()">Guardar plazos</button>
             </div>
           </div>
           <div class="panel">
@@ -2357,6 +2513,11 @@ select.form-input option{background:var(--bg2)}
         <option value="Reconocimiento">Reconocimiento</option>
         <option value="Recordatorio">Recordatorio</option>
       </select>
+      <div id="pub-she-wrap" style="display:none">
+        <div style="font-size:10.5px;color:var(--text3);margin:-4px 0 8px">Como SHE, solo puedes publicar en el Muro sobre seguridad. Elige el tipo de aviso.</div>
+        <label class="form-lbl">Tipo de aviso de seguridad</label>
+        <select class="form-input" id="pub-tipo-aviso" style="margin-bottom:10px"></select>
+      </div>
       <label class="form-lbl">Contenido</label>
       <textarea class="form-input" id="pub-contenido" rows="5" placeholder="Escribe el comunicado..."></textarea>
       <div id="pub-imgs-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
@@ -3175,6 +3336,25 @@ select.form-input option{background:var(--bg2)}
         <div>
           <label class="form-lbl">Bodega / Encierro</label>
           <select class="form-input" id="un-bodega"><option value="">— Sin bodega asignada —</option></select>
+        </div>
+      </div>
+
+      <!-- Maestro de unidades (Monitoreo, 4-dic-2026): estos 2 campos NO vienen de Samsara ni
+           de Pase Connect automáticamente (ambos siguen siendo de solo lectura / manuales hoy);
+           se capturan aquí a mano para poder cruzar los 3 catálogos (Bio-centralis, Samsara,
+           Pase Connect) y detectar huecos, como el de Samsara mostrando menos unidades de las
+           ~33 activas reales. -->
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
+        <div style="font-family:var(--head);font-size:11px;font-weight:900;color:var(--text);letter-spacing:.3px;margin-bottom:4px">Monitoreo · cruce con otros sistemas</div>
+        <div class="grid2" style="margin-top:0">
+          <div>
+            <label class="form-lbl">Unidad en Samsara</label>
+            <input class="form-input" id="un-samsara" placeholder="Nombre/ID tal como aparece en Samsara">
+          </div>
+          <div>
+            <label class="form-lbl">Tag de Pase Connect</label>
+            <input class="form-input" id="un-pase-tag" placeholder="Folio del tag físico (solo hook lift / skip loader)">
+          </div>
         </div>
       </div>
 
@@ -4259,7 +4439,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   monitoreo: {
-    pages:['dashboard','flota','documentos','equipos','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
+    pages:['dashboard','flota','documentos','equipos','combustible','bandeja','casetas','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
     fleet:true, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4275,14 +4455,14 @@ const CAPS = {
   },
   chofer: {
     // Operativo: solo ve su camión asignado (RLS lo limita), su asistencia y el Muro
-    pages:['dashboard','flota','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','flota','rutas','mantenimiento','combustible','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:false, personnel:'self', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   supervisor: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:true,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4295,7 +4475,7 @@ const CAPS = {
   // es manual, según quien Marco indique en cada caso. A pedido de Marco (3 dic 2026) tiene PERMISOS REDUCIDOS:
   // no aprueba permisos/vacaciones de su gente (permisos:false, sin la página "permisos") y no ve finanzas/procesos.
   supervisor_regional: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4324,7 +4504,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   direccion_ceo: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','calendario','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','insignias','solicitudes','seguridad','miperfil','manual','muro'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','calendario','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','seguridad','miperfil','manual','muro'],
     fleet:true, personnel:'all', editPersonnel:'all', baja:true,
     sites:'all', createSite:true, permisosLegales:true, permisos:true,
     config:true, auditoria:true, kpis:true, compliance:true,
@@ -4396,7 +4576,7 @@ async function cargarDatosSupabase(){
     sb.from('sites').select('*').order('nombre'),
     sb.from('bio_naves').select('*').order('nombre'),
     sb.from('colaboradores').select('*').order('nombre'),
-    sb.from('unidades').select('id,bak,niv,placas,marca,modelo,anio,tipo,jurisdiccion,bio_nave_id,estatus,chofer_id').order('bak'),
+    sb.from('unidades').select('id,bak,niv,placas,marca,modelo,anio,tipo,jurisdiccion,bio_nave_id,estatus,chofer_id,samsara_unidad,pase_connect_tag').order('bak'),
     sb.from('equipos_moviles').select('*').order('cel_economico'),
     sb.from('asistencias').select('*').gte('fecha', desde.toISOString().split('T')[0]),
     sb.from('site_gerentes').select('site_id,user_id')
@@ -4438,7 +4618,8 @@ const DB = {
   auditoria: [],
   reasignaciones: [],
   equipos_moviles: [],  // inventario CEL-XX — Fase 1 local, Fase 2 Supabase
-  cfg: { empresa:'BIOAMBIENTALISTIK', rfc:'BIO201012TK3', domicilio:'San Pedro Xalostoc, Ecatepec, México', resp:'Marco Lucero', nombrePrograma:'Bio-centralis', d1:30, d2:15, d3:7 },
+  cfg: { empresa:'BIOAMBIENTALISTIK', rfc:'BIO201012TK3', domicilio:'San Pedro Xalostoc, Ecatepec, México', resp:'Marco Lucero', nombrePrograma:'Bio-centralis', d1:30, d2:15, d3:7,
+    monAsignar:24, monCerrar:72, monMulta:24, monChoque:24, monMantAtender:12, monMantResolver:8, monCasetas:48 },
   meta: { colabSeq:1, unidadSeq:1, siteSeq:1, bodegaSeq:1, permisoSeq:1, celSeq:1, version:'v7' }
 };
 
@@ -4636,7 +4817,11 @@ function caps(){
   // Administrativo de área operativa: ve Flota, Equipos y Documentos de unidades (solo lectura)
   if (currentUser.role==='administrativo' && currentUser.areaAdmin==='operativa'){
     // ...y NO ve Finanzas: eso queda para el Administrativo de finanzas, el Gerente Administrativo y Dirección
-    return Object.assign({}, base, { pages:[...new Set([...base.pages,'flota','rutas','documentos','equipos','mantenimiento','insignias'])].filter(p => p !== 'finanzas') });
+    // 'bandeja' también se agrega aquí: un Administrativo operativo puede quedar como
+    // "responsable2" (supervisor operativo) de un hallazgo de mantenimiento. RLS solo le
+    // deja ver/gestionar LOS SUYOS (no toda la bandeja) — el cap "fleet" sigue en false
+    // para él, así que nunca ve el botón "+ Nuevo hallazgo" ni la cola completa.
+    return Object.assign({}, base, { pages:[...new Set([...base.pages,'flota','rutas','documentos','equipos','mantenimiento','bandeja','insignias'])].filter(p => p !== 'finanzas') });
   }
   // Ayudante general: no maneja unidad, no llena Informe de mantenimiento
   if (currentUser.role==='chofer' && esAyudanteGeneral()){
@@ -7121,7 +7306,7 @@ function nav(page, el){
   const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
-  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', calendario:'Calendario', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario' };
+  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', calendario:'Calendario', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', casetas:'Casetas' };
   if (currentUser.role === 'chofer'){ titles.flota = 'Mi unidad'; titles.unidad = 'Mi unidad'; }
   document.getElementById('tb-title').textContent = titles[page] || page;
   document.getElementById('tb-crumb').textContent = '';
@@ -7149,9 +7334,12 @@ function nav(page, el){
   if (page === 'insignias') renderInsignias();
   if (page === 'equipoasis') renderEquipoAsistencia();
   if (page === 'compliance') renderCompliance();
-  if (page === 'auditoria') renderAuditoria();
+  if (page === 'auditoria'){ renderAuditoria(); renderInformeMonitoreo(); }
   if (page === 'configuracion') renderConfig();
   if (page === 'equipos') renderEquipos();
+  if (page === 'combustible') renderCombustible();
+  if (page === 'bandeja') renderBandeja();
+  if (page === 'casetas') renderCasetas();
   closeDot3All();
 }
 
@@ -9109,7 +9297,9 @@ async function guardarUnidad(){
     modelo: document.getElementById('un-modelo').value.trim(),
     anio: document.getElementById('un-anio').value, tipo, jurisdiccion,
     bio_nave_id: bodegaId,
-    estatus: document.getElementById('un-estatus').value
+    estatus: document.getElementById('un-estatus').value,
+    samsara_unidad: document.getElementById('un-samsara').value.trim() || null,
+    pase_connect_tag: document.getElementById('un-pase-tag').value.trim() || null
   };
 
   if (editingUnidadId){
@@ -9128,7 +9318,7 @@ async function guardarUnidad(){
   // circulación a Supabase Storage (bucket "flota") — igual que contratos.
 
   closeModal('modal-alta-unidad');
-  ['un-bak','un-niv','un-placas','un-marca','un-modelo','un-anio'].forEach(i=>document.getElementById(i).value='');
+  ['un-bak','un-niv','un-placas','un-marca','un-modelo','un-anio','un-samsara','un-pase-tag'].forEach(i=>document.getElementById(i).value='');
   document.getElementById('un-tipo').value='';
   document.getElementById('un-jurisdiccion').value='';
   document.getElementById('modal-unidad-title').textContent='Alta de unidad';
@@ -9230,7 +9420,9 @@ function abrirExpedienteUnidad(id){
     <div class="field-row"><div class="field-lbl">Año</div><div class="field-val">${esc(u.anio)||'—'}</div></div>
     <div class="field-row"><div class="field-lbl">Tipo</div><div class="field-val">${esc(u.tipo)||'—'}</div></div>
     <div class="field-row"><div class="field-lbl">Jurisdicción</div><div class="field-val" style="color:var(--${u.jurisdiccion==='Federal'?'blue':u.jurisdiccion?'amber':'text3'})">${u.jurisdiccion||'—'}</div></div>
-    <div class="field-row"><div class="field-lbl">Estatus</div><div class="field-val" style="color:var(--${u.estatus==='activo'?'green':'amber'})">${u.estatus}</div></div>`;
+    <div class="field-row"><div class="field-lbl">Estatus</div><div class="field-val" style="color:var(--${u.estatus==='activo'?'green':'amber'})">${u.estatus}</div></div>
+    <div class="field-row"><div class="field-lbl">Unidad en Samsara</div><div class="field-val" style="color:var(--${u.samsara_unidad?'text':'red'})">${esc(u.samsara_unidad)||'Sin vincular'}</div></div>
+    <div class="field-row"><div class="field-lbl">Tag Pase Connect</div><div class="field-val" style="color:var(--${u.pase_connect_tag?'text':(['Hooklift','Skiploader'].includes(u.tipo)?'red':'text3')})">${esc(u.pase_connect_tag)||(['Hooklift','Skiploader'].includes(u.tipo)?'Sin tag':'No aplica')}</div></div>`;
   document.getElementById('unidad-chofer').innerHTML = `
     <div class="field-row"><div class="field-lbl">Asignado</div><div class="field-val" style="color:var(--${chofer?'green':'text3'})">${chofer?esc(chofer.nombre):'Sin chofer asignado'}</div></div>
     <div class="field-row"><div class="field-lbl">Bodega</div><div class="field-val">${u.bodega||'Bodega Xalostoc'}</div></div>`;
@@ -9254,7 +9446,10 @@ async function renderUnidadDocs(){
   document.getElementById('unidad-docs').innerHTML = tipos.map(tipo=>{
     const key = `unidad-${u.id}-${tipo}`;
     const doc = DB.documentos[key];
-    if (!doc) return `<div class="doc-row"><div class="doc-ico m"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 14 14"><path d="M4 1h4l2 2v9a1 1 0 01-1 1H3a1 1 0 01-1-1V2a1 1 0 011-1z"/></svg></div><div style="flex:1"><div class="doc-name">${tipo}</div><div class="doc-meta" style="color:var(--red)">${esOp ? 'Sin documento cargado' : (OPC_UNI.includes(tipo) ? 'Sin documento — opcional' : 'Sin documento — obligatorio')}</div></div><button class="btn sm" onclick="openSubirDocEspecifico('unidad','${u.id}','${tipo}')" data-min-role="supervisor">Subir</button></div>`;
+    if (!doc){
+      const esOpcional = !esOp && OPC_UNI.includes(tipo);
+      return `<div class="doc-row"><div class="doc-ico m"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 14 14"><path d="M4 1h4l2 2v9a1 1 0 01-1 1H3a1 1 0 01-1-1V2a1 1 0 011-1z"/></svg></div><div style="flex:1"><div class="doc-name">${tipo}</div><div class="doc-meta" style="color:var(--${esOpcional ? 'text3' : 'red'})">${esOp ? 'Sin documento cargado' : (esOpcional ? 'Sin documento — opcional' : 'Sin documento — obligatorio')}</div></div><button class="btn sm" onclick="openSubirDocEspecifico('unidad','${u.id}','${tipo}')" data-min-role="supervisor">Subir</button></div>`;
+    }
     let cls='ok', diasStr='Sin vigencia', diasColor='ok';
     if (doc.vigencia){
       const vig = parseFecha(doc.vigencia);
@@ -9755,6 +9950,8 @@ function editarUnidad(){
   document.getElementById('un-tipo').value = u.tipo||'';
   document.getElementById('un-estatus').value = u.estatus||'activo';
   document.getElementById('un-jurisdiccion').value = u.jurisdiccion||'';
+  document.getElementById('un-samsara').value = u.samsara_unidad||'';
+  document.getElementById('un-pase-tag').value = u.pase_connect_tag||'';
   resetUnidadDocsForm();
   openModal('modal-alta-unidad');
 }
@@ -11409,7 +11606,12 @@ function tiempoRel(iso){
   return new Date(iso).toLocaleDateString('es-MX', { day:'numeric', month:'short', year:'numeric' });
 }
 function abrirNuevaPublicacion(conFoto){
-  document.getElementById('pub-categoria').value = 'Aviso';
+  const esShe = currentUser.role === 'she';
+  const catSel = document.getElementById('pub-categoria');
+  catSel.value = esShe ? 'Seguridad' : 'Aviso';
+  catSel.disabled = esShe;
+  document.getElementById('pub-she-wrap').style.display = esShe ? 'block' : 'none';
+  if (esShe) document.getElementById('pub-tipo-aviso').innerHTML = Object.entries(SHE_AVISO_TIPOS).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   document.getElementById('pub-contenido').value = '';
   document.getElementById('pub-fijado').checked = false;
   document.getElementById('err-publicacion').classList.remove('show');
@@ -11440,7 +11642,11 @@ async function guardarPublicacion(){
   const contenido = document.getElementById('pub-contenido').value.trim();
   const err = document.getElementById('err-publicacion');
   const falla = m => { err.textContent = m; err.classList.add('show'); };
-  if (currentUser.role !== 'rh' && currentUser.role !== 'direccion_ceo'){ falla('Solo RH y Dirección pueden publicar'); return; }
+  const esShe = currentUser.role === 'she';
+  if (!muroEsRHoDir() && !esShe){ falla('Solo RH, Dirección y SHE pueden publicar'); return; }
+  const categoria = esShe ? 'Seguridad' : document.getElementById('pub-categoria').value;
+  const tipoAviso = esShe ? fv('pub-tipo-aviso') : null;
+  if (esShe && !tipoAviso){ falla('Elige el tipo de aviso de seguridad'); return; }
   if (!contenido && !_pubImgs.length){ falla('Escribe algo o agrega una imagen'); return; }
   const btn = document.getElementById('pub-guardar'); btn.disabled = true;
   const pid = crypto.randomUUID(); const paths = [];
@@ -11453,7 +11659,7 @@ async function guardarPublicacion(){
     }
     const { data: creada, error } = await sb.from('publicaciones').insert({
       id: pid, autor_id: currentUser.userId, autor_nombre: currentUser.name,
-      categoria: document.getElementById('pub-categoria').value,
+      categoria, tipo_aviso: tipoAviso,
       contenido, fijado: document.getElementById('pub-fijado').checked, imagenes: paths
     }).select('contenido').single();
     if (error){ if (paths.length) await sb.storage.from('muro').remove(paths); throw error; }
@@ -11501,6 +11707,10 @@ function muroGrid(p){
 const MURO = { pubs:[], reacs:[], coms:[], abierta:null };
 const MURO_REAC = [['me_gusta','👍','Me gusta'], ['me_encanta','❤️','Me encanta'], ['celebro','🎉','Lo celebro'], ['aplauso','👏','Aplausos']];
 const muroEsRHoDir = () => currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
+/* SHE puede publicar en el Muro, pero solo avisos de seguridad (categoría fija "Seguridad") */
+const muroPuedePublicar = () => muroEsRHoDir() || currentUser.role === 'she';
+const muroEtiquetaPub = p => `${esc(p.categoria)}${p.tipo_aviso ? ' · ' + esc(SHE_AVISO_TIPOS[p.tipo_aviso] || p.tipo_aviso) : ''}`;
+const muroPuedeBorrar = p => muroEsRHoDir() || (currentUser.role === 'she' && p.categoria === 'Seguridad');
 
 function muroBarraReacciones(p){
   const mias = MURO.reacs.find(r => r.publicacion_id === p.id && r.usuario_id === currentUser.userId);
@@ -11520,14 +11730,744 @@ function muroFijadoActivo(p){
   if (!p.fijado) return false;
   return (Date.now() - new Date(p.created_at).getTime()) < 24 * 60 * 60 * 1000;
 }
+
+/* ═══ COMBUSTIBLES ─ módulo unificado de BioCombustibles dentro de Bio-centralis (dic-2026) ═══
+   Antes era una app aparte (BioCombustibles, proyecto Supabase separado); todo su historial
+   ya se migró a esta base (columna origen='legacy' en las filas migradas, 'centralis' en las
+   nuevas). El chofer solo ve/crea sobre SU propia unidad — eso lo filtra RLS por chofer_id /
+   mi_unidad_ayudante(), no esta pantalla. Los roles de flota (cap "fleet": monitoreo,
+   supervisor, supervisor_regional, direccion_ceo — los mismos que is_fleet_role() en la base)
+   ven y gestionan todas las autorizaciones, crean nuevas y confirman la carga.
+   El folio (AUT-YYMMDD-XXXXXX) y quién/cuándo creó o confirmó cada registro los pone SOLO
+   la base de datos (triggers combustible_aut_before_ins / combustible_aut_before_upd), para
+   que nadie pueda inventarse un folio o un "confirmado por" falso desde el navegador. */
+const COMB = { lista:[], estaciones:[] };
+
+async function cargarEstacionesCombustible(){
+  if (COMB.estaciones.length) return COMB.estaciones;
+  const { data, error } = await sb.from('combustible_estaciones').select('*').eq('activa', true).order('nombre');
+  if (error){ toast('Error cargando estaciones de combustible: '+error.message, 'error'); return []; }
+  COMB.estaciones = data || [];
+  return COMB.estaciones;
+}
+function combUnidadLabel(u){ return u ? (u.bak || '—') + (u.placas ? ' · '+u.placas : '') : '—'; }
+function combEstacionNombre(a){
+  if (a.es_especial) return (a.esp_estacion || 'Especial') + ' (fuera de catálogo)';
+  const e = COMB.estaciones.find(x => String(x.id) === String(a.estacion_id));
+  return e ? e.nombre : '—';
+}
+function combOpcionesUnidad(){
+  return (DB.unidades || []).slice().sort((a,b)=>(a.bak||'').localeCompare(b.bak||'')).map(u=>[u.id, u.bak + (u.placas ? ' · '+u.placas : '')]);
+}
+
+async function renderCombustible(){
+  await cargarEstacionesCombustible();
+  // RLS ya decide qué filas llegan (el chofer solo ve las de su unidad); esta consulta
+  // simplemente pide "todo lo que me dejen ver", ordenado de la más reciente a la más vieja.
+  const { data, error } = await sb.from('combustible_autorizaciones').select('*').order('fecha', { ascending:false }).order('hora', { ascending:false });
+  if (error){ toast('Error cargando combustible: '+error.message, 'error'); return; }
+  COMB.lista = data || [];
+
+  const ymMes = new Date().toISOString().slice(0,7);
+  const delMes = COMB.lista.filter(a => (a.fecha||'').slice(0,7) === ymMes);
+  const setM = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+  setM('comb-m-total', delMes.length);
+  setM('comb-m-total-sub', delMes.length===1 ? '1 autorización este mes' : delMes.length+' autorizaciones este mes');
+  setM('comb-m-litros', delMes.reduce((s,a)=>s+(Number(a.litros_autorizados)||0),0));
+  setM('comb-m-pend', COMB.lista.filter(a=>!a.confirmado).length);
+  setM('comb-m-conf', delMes.filter(a=>a.confirmado).length);
+
+  const cont = document.getElementById('comb-body');
+  if (!cont) return;
+  const q = ((document.getElementById('comb-search')||{}).value || '').toLowerCase();
+  const fe = (document.getElementById('comb-filter-estatus')||{}).value || '';
+  const list = COMB.lista.filter(a => {
+    if (q){
+      const u = DB.unidades.find(x=>String(x.id)===String(a.unidad_id));
+      const hay = `${a.folio||''} ${u?u.bak:''} ${a.operador_nombre||''} ${a.supervisor_nombre||''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (fe === 'pendiente' && a.confirmado) return false;
+    if (fe === 'confirmada' && !a.confirmado) return false;
+    return true;
+  });
+
+  if (!list.length){
+    cont.innerHTML = `<div class="empty" style="padding:36px">
+      <svg fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 32 32" style="width:28px;height:28px">
+        <rect x="6" y="10" width="16" height="18" rx="2"/><path d="M22 16l4 3v7a2 2 0 01-2 2"/>
+      </svg>
+      <div class="empty-title" style="font-size:12px">Sin autorizaciones de combustible</div>
+      <div class="empty-sub">${can('fleet') ? 'Usa "+ Nueva autorización" para registrar la primera carga.' : 'Aún no tienes autorizaciones registradas.'}</div>
+    </div>`;
+    return;
+  }
+
+  cont.innerHTML = list.map(a => {
+    const u = DB.unidades.find(x => String(x.id) === String(a.unidad_id));
+    const litros = a.confirmado ? `${a.litros_autorizados ?? '—'} / ${a.litros_confirmados ?? '—'}` : `${a.litros_autorizados ?? '—'} / —`;
+    return `<div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px">
+      <div class="dot3" onclick="event.stopPropagation()">
+        <button class="dot3-btn" onclick="toggleDot3('d3comb-${a.id}')">
+          <svg fill="currentColor" viewBox="0 0 16 16"><circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg>
+        </button>
+        <div class="dot3-menu" id="d3comb-${a.id}">
+          <div class="dot3-item" onclick="verDetalleCombustible('${a.id}')">
+            <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
+          </div>
+          ${(!a.confirmado && can('fleet')) ? `<div class="dot3-item" onclick="abrirConfirmarCombustible('${a.id}')">
+            <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>Confirmar carga
+          </div>` : ''}
+        </div>
+      </div>
+      <div style="font-family:var(--head);font-weight:900;font-size:11px;color:var(--amber)">${esc(a.folio||'—')}</div>
+      <div>
+        <div class="cname">${esc(combUnidadLabel(u))}</div>
+        <div class="cnum">${esc(a.operador_nombre || '—')}</div>
+      </div>
+      <div style="font-size:11px">${esc(combEstacionNombre(a))}</div>
+      <div style="font-size:11px">${esc(litros)} L</div>
+      <div style="font-size:11px">${esc(a.fecha||'—')}${a.hora ? ' · '+esc(a.hora.slice(0,5)) : ''}</div>
+      <div><span class="tag ${a.confirmado?'g':'a'}">${a.confirmado?'Confirmada':'Pendiente'}</span></div>
+    </div>`;
+  }).join('');
+}
+
+function verDetalleCombustible(id){
+  const a = COMB.lista.find(x => String(x.id) === String(id)); if (!a) return;
+  const u = DB.unidades.find(x => String(x.id) === String(a.unidad_id));
+  const row = (l,v) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--text3)">${l}</span><span style="font-weight:700;text-align:right">${v}</span></div>`;
+  let cuerpo = row('Folio', esc(a.folio||'—')) +
+    row('Unidad', esc(combUnidadLabel(u))) +
+    row('Estación', esc(combEstacionNombre(a)));
+  if (a.es_especial){
+    cuerpo += row('Motivo (fuera de catálogo)', esc(a.esp_motivo||'—'));
+    if (a.esp_rfc) cuerpo += row('RFC estación especial', esc(a.esp_rfc));
+    if (a.esp_precio_litro != null) cuerpo += row('Precio por litro', '$'+Number(a.esp_precio_litro).toFixed(2));
+  }
+  cuerpo += row('Operador', esc(a.operador_nombre||'—')) +
+    row('Supervisor que autorizó', esc(a.supervisor_nombre||'—')) +
+    row('Odómetro inicial', a.odo_no_disponible ? 'No disponible' : (a.odometro_ini ?? '—')) +
+    row('Ventana horaria', esc((a.hora_ini||'—')+' – '+(a.hora_fin||'—'))) +
+    row('Litros autorizados', a.litros_autorizados ?? '—') +
+    row('Fecha / hora de autorización', esc((a.fecha||'—')+' '+(a.hora ? a.hora.slice(0,5) : ''))) +
+    row('Creado por', esc(a.creado_por_email||'—')) +
+    row('Origen', a.origen === 'legacy' ? 'Migrado de BioCombustibles' : 'Bio-centralis') +
+    '<div style="margin:10px 0;border-top:2px solid var(--border2)"></div>' +
+    row('Estatus', a.confirmado ? '<span class="tag g">Confirmada</span>' : '<span class="tag a">Pendiente</span>');
+  if (a.confirmado){
+    cuerpo += row('Folio / ticket', esc(a.folio_ticket||'—')) +
+      row('Litros confirmados', a.litros_confirmados ?? '—') +
+      row('Km confirmado', a.km_no_disponible ? 'No disponible' : (a.km_confirmado ?? '—')) +
+      row('Confirmado por', esc(a.confirmado_por_email||'—')) +
+      row('Confirmado el', a.confirmado_fecha ? new Date(a.confirmado_fecha).toLocaleString('es-MX') : '—');
+  }
+  finModal('Detalle · ' + (a.folio||'—'), cuerpo, async()=>true, 'Cerrar');
+}
+
+function combToggleEspecial(){
+  const w = document.getElementById('ca-especial-wrap');
+  if (w) w.style.display = fv('ca-estacion') === '__especial__' ? 'block' : 'none';
+}
+
+async function abrirNuevaAutorizacionCombustible(){
+  await cargarEstacionesCombustible();
+  const unidades = combOpcionesUnidad();
+  const cuerpo = `
+    <label class="form-lbl">Unidad *</label>
+    <select class="form-input" id="ca-unidad" style="margin-bottom:10px">
+      <option value="">Selecciona unidad…</option>
+      ${unidades.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+    </select>
+    <label class="form-lbl">Estación *</label>
+    <select class="form-input" id="ca-estacion" style="margin-bottom:10px" onchange="combToggleEspecial()">
+      <option value="">Selecciona estación…</option>
+      ${COMB.estaciones.map(e=>`<option value="${esc(e.id)}">${esc(e.nombre)}</option>`).join('')}
+      <option value="__especial__">— Estación especial / fuera de catálogo —</option>
+    </select>
+    <div id="ca-especial-wrap" style="display:none;border:1px dashed var(--border2);border-radius:8px;padding:10px;margin-bottom:10px">
+      ${finCampo('Nombre de la estación especial *', 'ca-esp-nombre', 'text', '')}
+      ${finCampo('Precio por litro (opcional)', 'ca-esp-precio', 'number', '', 'step="0.01" min="0"')}
+      ${finCampo('RFC de la estación (opcional)', 'ca-esp-rfc', 'text', '')}
+      ${finArea('Motivo de usar estación fuera de catálogo *', 'ca-esp-motivo', '')}
+    </div>
+    ${finCampo('Operador (quien carga)', 'ca-operador', 'text', '')}
+    ${finCampo('Supervisor que autoriza', 'ca-supervisor', 'text', currentUser.name)}
+    ${finCampo('Odómetro inicial (km)', 'ca-odo', 'number', '', 'min="0"')}
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);margin:-6px 0 10px">
+      <input type="checkbox" id="ca-odo-nd" onchange="document.getElementById('ca-odo').disabled=this.checked">Odómetro no disponible
+    </label>
+    ${finCampo('Litros autorizados *', 'ca-litros', 'number', '', 'min="1"')}
+    <div style="display:flex;gap:10px">
+      <div style="flex:1">${finCampo('Hora inicio de ventana', 'ca-hora-ini', 'time', '')}</div>
+      <div style="flex:1">${finCampo('Hora fin de ventana', 'ca-hora-fin', 'time', '')}</div>
+    </div>`;
+  finModal('Nueva autorización de combustible', cuerpo, guardarAutorizacionCombustible, 'Autorizar');
+}
+
+async function guardarAutorizacionCombustible(){
+  const unidadId = fv('ca-unidad'); if (!unidadId) return finErr('Selecciona la unidad');
+  const estacionSel = fv('ca-estacion'); if (!estacionSel) return finErr('Selecciona la estación (o la opción "especial")');
+  const esEspecial = estacionSel === '__especial__';
+  const litros = Number(fv('ca-litros'));
+  if (!litros || litros <= 0) return finErr('Captura los litros autorizados');
+  const odoNd = document.getElementById('ca-odo-nd').checked;
+  const ahora = new Date();
+  const payload = {
+    unidad_id: unidadId,
+    estacion_id: esEspecial ? null : estacionSel,
+    es_especial: esEspecial,
+    operador_nombre: fv('ca-operador').trim() || null,
+    supervisor_nombre: fv('ca-supervisor').trim() || null,
+    odo_no_disponible: odoNd,
+    odometro_ini: odoNd ? null : (fv('ca-odo') ? Number(fv('ca-odo')) : null),
+    litros_autorizados: litros,
+    hora_ini: fv('ca-hora-ini') || null,
+    hora_fin: fv('ca-hora-fin') || null,
+    fecha: ahora.toISOString().slice(0,10),
+    hora: ahora.toTimeString().slice(0,8)
+  };
+  if (esEspecial){
+    const nombreEsp = fv('ca-esp-nombre').trim();
+    const motivoEsp = fv('ca-esp-motivo').trim();
+    if (!nombreEsp) return finErr('Escribe el nombre de la estación especial');
+    if (!motivoEsp) return finErr('Explica el motivo de usar una estación fuera de catálogo');
+    payload.esp_estacion = nombreEsp;
+    payload.esp_precio_litro = fv('ca-esp-precio') ? Number(fv('ca-esp-precio')) : null;
+    payload.esp_rfc = fv('ca-esp-rfc').trim() || null;
+    payload.esp_motivo = motivoEsp;
+  }
+  // Ojo: folio, creado_por y creado_por_email NO se mandan desde aquí — los pone solo
+  // el trigger combustible_aut_before_ins en la base de datos.
+  const { error } = await sb.from('combustible_autorizaciones').insert(payload);
+  if (error) return finErr(error.message);
+  const u = DB.unidades.find(x => String(x.id) === String(unidadId));
+  await audit('combustible', `Autorización de combustible para ${u ? u.bak : unidadId} · ${litros} L`, 'b');
+  toast('Autorización registrada', 'success');
+  renderCombustible();
+}
+
+function abrirConfirmarCombustible(id){
+  const a = COMB.lista.find(x => String(x.id) === String(id)); if (!a) return;
+  const cuerpo = `
+    ${finCampo('Folio / ticket de la estación *', 'cc-folio', 'text', a.folio_ticket || a.esp_folio_ticket || '')}
+    ${finCampo('Litros confirmados (real cargado) *', 'cc-litros', 'number', a.litros_confirmados ?? a.litros_autorizados ?? '', 'step="0.01" min="0"')}
+    ${finCampo('Kilometraje confirmado', 'cc-km', 'number', a.km_confirmado ?? '', `min="0"${a.km_no_disponible ? ' disabled' : ''}`)}
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);margin:-6px 0 10px">
+      <input type="checkbox" id="cc-km-nd" ${a.km_no_disponible?'checked':''} onchange="document.getElementById('cc-km').disabled=this.checked">Kilometraje no disponible
+    </label>`;
+  finModal('Confirmar carga · ' + (a.folio||'—'), cuerpo, () => guardarConfirmacionCombustible(a.id), 'Confirmar');
+}
+
+async function guardarConfirmacionCombustible(id){
+  const folioTicket = fv('cc-folio').trim();
+  const litrosConf = fv('cc-litros');
+  if (!folioTicket) return finErr('Captura el folio o ticket de la estación');
+  if (!litrosConf) return finErr('Captura los litros realmente cargados');
+  const kmNd = document.getElementById('cc-km-nd').checked;
+  const payload = {
+    confirmado: true,
+    folio_ticket: folioTicket,
+    litros_confirmados: Number(litrosConf),
+    km_no_disponible: kmNd,
+    km_confirmado: kmNd ? null : (fv('cc-km') ? Number(fv('cc-km')) : null)
+  };
+  // confirmado_por_email y confirmado_fecha los pone solo el trigger combustible_aut_before_upd
+  const { error } = await sb.from('combustible_autorizaciones').update(payload).eq('id', id);
+  if (error) return finErr(error.message);
+  await audit('combustible', `Carga de combustible confirmada (folio ticket ${folioTicket})`, 'g');
+  toast('Carga confirmada', 'success');
+  renderCombustible();
+}
+
+/* ═══ BANDEJA DE MONITOREO ─ módulo nuevo (piloto, dic-2026) ═══
+   Cola única de hallazgos que Monitoreo detecta (hoy a mano, revisando Samsara fuera de
+   Bio-centralis). Reglas confirmadas por Marco el 4-dic-2026:
+   - Cámara (choque): se notifica a SHE (se crea solo un reporte en she_reportes, tipo
+     'accidente', semáforo rojo — así entra a las alertas que SHE YA revisa) y es SHE quien
+     valúa heridos/severidad allá, nunca aquí. El trabajo de Monitoreo es guardar el video/
+     evidencia dentro de las horas que marque "Configuración" (por defecto 24h).
+   - Mantenimiento: SIEMPRE dos responsables en pie de igualdad — Gerente Operativo (rol
+     'supervisor' en este sistema) y el "supervisor operativo" del sitio/turno (hoy no es un
+     rol propio de Bio-centralis, es una persona con cuenta; por eso Monitoreo los elige a
+     mano al crear el hallazgo, igual que elige operador/supervisor en Combustibles). Hay un
+     plazo para "atender" y, una vez atendido, otro para "resolver" — cada uno vencido le
+     resta Score a AMBOS responsables (lo hace solo el trigger de la base, para que a nadie
+     se le olvide).
+   - Multa: un solo responsable, un solo plazo de cierre.
+   - 'casetas' (Fase 3, es una tabla comparativa semanal, no esta bandeja) y 'jornada' quedan
+     fuera de este piloto — no hay botón para crearlos todavía.
+   Todo folio, fecha de detección/cierre y "quién" lo puso la BASE DE DATOS sola (triggers
+   monitoreo_hal_before_ins / _upd) — el navegador nunca decide esos valores. */
+const BAND = { lista:[], personas:[] };
+
+async function cargarPersonasBandeja(){
+  if (BAND.personas.length) return BAND.personas;
+  // supervisor_nivel distingue, DENTRO del mismo role 'supervisor', a los dos puestos
+  // reales de la jerarquía que Marco confirmó el 4-dic-2026: 'gerente' = Gerente Operativo,
+  // 'operativo' = Supervisor Operativo (ej. José Juan Hernández). Antes de esto ambos
+  // puestos eran indistinguibles por consulta — por eso el selector de mantenimiento mostraba
+  // "cualquier activo" en vez de los dos puestos correctos.
+  const { data, error } = await sb.from('profiles').select('id,nombre,role,supervisor_nivel').eq('activo', true).order('nombre');
+  if (error){ toast('Error cargando personas: '+error.message, 'error'); return []; }
+  BAND.personas = data || [];
+  return BAND.personas;
+}
+function bandOpcionesPersonas(){ return BAND.personas.map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
+function bandOpcionesGerenteOperativo(){
+  return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'gerente').map(p => [p.id, p.nombre]);
+}
+function bandOpcionesSupervisorOperativo(){
+  return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'operativo').map(p => [p.id, p.nombre]);
+}
+
+const BAND_ORIGEN_LBL = { camara:'Cámara', mantenimiento:'Mantenimiento', multa:'Multa', casetas:'Casetas', jornada:'Jornada' };
+const BAND_ESTADO_LBL = { nuevo:'Nuevo', asignado:'Asignado', atendido:'Atendido', notificado:'Notificado a SHE', cerrado:'Cerrado' };
+function bandVencido(h){ return !!(h.vencido_asignacion || h.vencido_atencion || h.vencido_resolucion || h.vencido_cierre); }
+function bandAbierto(h){ return h.estado !== 'cerrado'; }
+function bandEsMiHallazgo(h){ return currentUser.userId === h.responsable_id || currentUser.userId === h.responsable2_id; }
+function bandPlazoVigente(h){
+  // El siguiente plazo que aplica según en qué paso va el hallazgo — para mostrar una sola
+  // fecha en la tabla sin obligar a abrir el detalle.
+  if (h.origen === 'mantenimiento') return h.atendido_en ? h.fecha_limite_resolucion : h.fecha_limite_atencion;
+  if (h.estado === 'notificado') return h.fecha_limite_cierre; // choque: plazo del video
+  if (!h.responsable_id && h.fecha_limite_asignacion) return h.fecha_limite_asignacion;
+  return h.fecha_limite_cierre;
+}
+
+async function renderBandeja(){
+  const { data, error } = await sb.from('monitoreo_hallazgos').select('*').order('detectado_en', { ascending:false });
+  if (error){ toast('Error cargando la bandeja: '+error.message, 'error'); return; }
+  BAND.lista = data || [];
+
+  const ymMes = new Date().toISOString().slice(0,7);
+  const setM = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+  setM('band-m-abiertos', BAND.lista.filter(bandAbierto).length);
+  setM('band-m-vencidos', BAND.lista.filter(bandVencido).length);
+  setM('band-m-she', BAND.lista.filter(h=>h.estado==='notificado').length);
+  setM('band-m-cerrados', BAND.lista.filter(h=>h.estado==='cerrado' && (h.cerrado_en||'').slice(0,7)===ymMes).length);
+
+  const cont = document.getElementById('band-body');
+  if (!cont) return;
+  const q = ((document.getElementById('band-search')||{}).value || '').toLowerCase();
+  const fo = (document.getElementById('band-filter-origen')||{}).value || '';
+  const fe = (document.getElementById('band-filter-estado')||{}).value || '';
+  const list = BAND.lista.filter(h => {
+    if (q){
+      const u = DB.unidades.find(x=>String(x.id)===String(h.unidad_id));
+      const hay = `${h.folio||''} ${u?u.bak:''} ${h.titulo||''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (fo && h.origen !== fo) return false;
+    if (fe === 'abiertos' && !bandAbierto(h)) return false;
+    if (fe === 'vencidos' && !bandVencido(h)) return false;
+    if (fe === 'cerrados' && h.estado !== 'cerrado') return false;
+    return true;
+  });
+
+  if (!list.length){
+    cont.innerHTML = `<div class="empty" style="padding:36px">
+      <svg fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 32 32" style="width:28px;height:28px"><rect x="4" y="6" width="24" height="20" rx="2"/><path d="M4 13h24M10 19h4"/></svg>
+      <div class="empty-title" style="font-size:12px">Sin hallazgos</div>
+      <div class="empty-sub">${can('fleet') ? 'Usa "+ Nuevo hallazgo" para capturar lo que encuentres en Samsara.' : 'No tienes hallazgos asignados por ahora.'}</div>
+    </div>`;
+    return;
+  }
+
+  cont.innerHTML = list.map(h => {
+    const u = DB.unidades.find(x => String(x.id) === String(h.unidad_id));
+    const plazo = bandPlazoVigente(h);
+    const resp = [h.responsable_nombre, h.responsable2_nombre].filter(Boolean).join(' · ') || '—';
+    const puedeGestionar = can('fleet') || bandEsMiHallazgo(h);
+    let acciones = `<div class="dot3-item" onclick="verDetalleHallazgo('${h.id}')">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
+      </div>`;
+    if (puedeGestionar && h.estado !== 'cerrado'){
+      if (h.origen !== 'mantenimiento' && h.estado === 'nuevo' && !h.responsable_id && can('fleet')){
+        acciones += `<div class="dot3-item" onclick="abrirAsignarHallazgo('${h.id}')">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="4" r="2"/><path d="M2 11c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/></svg>Asignar responsable
+        </div>`;
+      }
+      if (h.origen === 'mantenimiento' && h.estado === 'nuevo'){
+        acciones += `<div class="dot3-item" onclick="marcarAtendidoHallazgo('${h.id}')">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>Marcar como atendido
+        </div>`;
+      }
+      const puedeCerrar = h.origen === 'mantenimiento' ? h.estado === 'atendido' : h.estado !== 'cerrado';
+      if (puedeCerrar){
+        acciones += `<div class="dot3-item" onclick="abrirCerrarHallazgo('${h.id}')">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>${h.origen==='mantenimiento' ? 'Marcar como resuelto' : (h.estado==='notificado' ? 'Guardar evidencia y cerrar' : 'Cerrar')}
+        </div>`;
+      }
+    }
+    return `<div class="ftbl-row" style="grid-template-columns:70px 120px 100px 1fr 1fr 110px 100px">
+      <div class="dot3" onclick="event.stopPropagation()">
+        <button class="dot3-btn" onclick="toggleDot3('d3band-${h.id}')">
+          <svg fill="currentColor" viewBox="0 0 16 16"><circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg>
+        </button>
+        <div class="dot3-menu" id="d3band-${h.id}">${acciones}</div>
+      </div>
+      <div style="font-family:var(--head);font-weight:900;font-size:11px;color:var(--amber)">${esc(h.folio||'—')}</div>
+      <div><span class="tag ${h.origen==='camara'&&h.es_choque ? 'r' : 'm'}">${esc(BAND_ORIGEN_LBL[h.origen]||h.origen)}${h.es_choque?' · choque':''}</span></div>
+      <div>
+        <div class="cname">${esc(u ? u.bak : '—')}</div>
+        <div class="cnum">${esc(h.titulo||'—')}</div>
+      </div>
+      <div style="font-size:11px">${esc(resp)}</div>
+      <div style="font-size:11px">${plazo ? new Date(plazo).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'}</div>
+      <div><span class="tag ${h.estado==='cerrado' ? 'g' : (bandVencido(h) ? 'r' : 'a')}">${bandVencido(h) && h.estado!=='cerrado' ? 'Vencido' : esc(BAND_ESTADO_LBL[h.estado]||h.estado)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+async function verDetalleHallazgo(id){
+  const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
+  const u = DB.unidades.find(x => String(x.id) === String(h.unidad_id));
+  const row = (l,v) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--text3)">${l}</span><span style="font-weight:700;text-align:right">${v}</span></div>`;
+  let cuerpo = row('Folio', esc(h.folio||'—')) +
+    row('Origen', esc(BAND_ORIGEN_LBL[h.origen]||h.origen) + (h.es_choque ? ' (choque)' : '')) +
+    row('Unidad', esc(u ? u.bak : '—')) +
+    row('Título', esc(h.titulo||'—')) +
+    (h.descripcion ? row('Descripción', esc(h.descripcion)) : '') +
+    row('Detectado', new Date(h.detectado_en).toLocaleString('es-MX')) +
+    row('Detectado por', esc(h.detectado_por_email||'—'));
+  if (h.origen === 'mantenimiento'){
+    cuerpo += row('Gerente Operativo responsable', esc(h.responsable_nombre||'—')) +
+      row('Supervisor operativo responsable', esc(h.responsable2_nombre||'—')) +
+      row('Plazo para atender', h.fecha_limite_atencion ? new Date(h.fecha_limite_atencion).toLocaleString('es-MX') : '—') +
+      row('Atendido', h.atendido_en ? new Date(h.atendido_en).toLocaleString('es-MX') + (h.vencido_atencion ? ' <span class="tag r">Tardío</span>' : '') : 'Pendiente') +
+      row('Plazo para resolver', h.fecha_limite_resolucion ? new Date(h.fecha_limite_resolucion).toLocaleString('es-MX') : '—');
+  } else {
+    cuerpo += row('Responsable', esc(h.responsable_nombre||'—'));
+    if (h.estado === 'notificado'){
+      cuerpo += row('Notificado a SHE', h.notificado_she_en ? new Date(h.notificado_she_en).toLocaleString('es-MX') : '—');
+      if (h.she_reporte_id){
+        const { data: sr } = await sb.from('she_reportes').select('folio,estatus,hubo_lesionados').eq('id', h.she_reporte_id).maybeSingle();
+        if (sr) cuerpo += row('Reporte SHE', esc(sr.folio) + ' · ' + esc(sr.estatus) + (sr.hubo_lesionados ? ' · con lesionados' : ''));
+      }
+      cuerpo += row('Plazo para guardar evidencia', h.fecha_limite_cierre ? new Date(h.fecha_limite_cierre).toLocaleString('es-MX') : '—');
+    } else {
+      cuerpo += row('Plazo para asignar', h.fecha_limite_asignacion ? new Date(h.fecha_limite_asignacion).toLocaleString('es-MX') : '—') +
+        row('Plazo para cerrar', h.fecha_limite_cierre ? new Date(h.fecha_limite_cierre).toLocaleString('es-MX') : '—');
+    }
+  }
+  cuerpo += '<div style="margin:10px 0;border-top:2px solid var(--border2)"></div>' +
+    row('Estatus', `<span class="tag ${h.estado==='cerrado'?'g':(bandVencido(h)?'r':'a')}">${bandVencido(h) && h.estado!=='cerrado' ? 'Vencido · ' : ''}${esc(BAND_ESTADO_LBL[h.estado]||h.estado)}</span>`);
+  if (h.estado === 'cerrado'){
+    cuerpo += row('Cerrado', new Date(h.cerrado_en).toLocaleString('es-MX')) +
+      row('Cerrado por', esc(h.cerrado_por_email||'—')) +
+      row('Nota de cierre', esc(h.nota_cierre||'—')) +
+      (h.evidencia && h.evidencia.length ? row('Evidencia', esc(h.evidencia.join(', '))) : '');
+  }
+  finModal('Detalle · ' + (h.folio||'—'), cuerpo, async()=>true, 'Cerrar');
+}
+
+async function abrirNuevoHallazgo(){
+  await cargarPersonasBandeja();
+  const personas = bandOpcionesPersonas();
+  const gerentes = bandOpcionesGerenteOperativo();
+  const supsOp = bandOpcionesSupervisorOperativo();
+  const unidades = combOpcionesUnidad(); // reutiliza el picker ya armado para Combustibles
+  const cuerpo = `
+    <label class="form-lbl">Origen *</label>
+    <select class="form-input" id="nh-origen" style="margin-bottom:10px" onchange="bandToggleCamposOrigen()">
+      <option value="camara">Cámara (Samsara)</option>
+      <option value="mantenimiento">Mantenimiento (aceite, luz de motor, etc.)</option>
+      <option value="multa">Multa</option>
+    </select>
+    <div id="nh-choque-wrap" style="margin:-4px 0 10px">
+      <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)">
+        <input type="checkbox" id="nh-choque">Es un choque / colisión (se notifica a SHE automáticamente)
+      </label>
+    </div>
+    <label class="form-lbl">Unidad *</label>
+    <select class="form-input" id="nh-unidad" style="margin-bottom:10px">
+      <option value="">Selecciona unidad…</option>
+      ${unidades.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+    </select>
+    ${finCampo('Título *', 'nh-titulo', 'text', '', 'maxlength="120"')}
+    ${finArea('Descripción / lo que viste en Samsara', 'nh-descripcion', '')}
+    <div id="nh-resp-generico-wrap">
+      <label class="form-lbl">Responsable (opcional — se puede asignar después)</label>
+      <select class="form-input" id="nh-responsable" style="margin-bottom:10px">
+        <option value="">Sin asignar todavía</option>
+        ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+      </select>
+    </div>
+    <div id="nh-resp-mant-wrap" style="display:none">
+      <label class="form-lbl">Gerente Operativo responsable *</label>
+      <select class="form-input" id="nh-responsable-mant" style="margin-bottom:10px">
+        <option value="">Selecciona…</option>
+        ${gerentes.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+      </select>
+      <label class="form-lbl">Supervisor operativo responsable *</label>
+      <select class="form-input" id="nh-responsable2-mant" style="margin-bottom:10px">
+        <option value="">Selecciona…</option>
+        ${supsOp.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+      </select>
+      <div style="font-size:10.5px;color:var(--text3);margin:-6px 0 10px">Ambos pierden Score por igual si se vence el plazo de atender o de resolver.</div>
+    </div>`;
+  finModal('Nuevo hallazgo de Monitoreo', cuerpo, guardarNuevoHallazgo, 'Registrar');
+  bandToggleCamposOrigen();
+}
+
+function bandToggleCamposOrigen(){
+  const origen = fv('nh-origen');
+  const wChoque = document.getElementById('nh-choque-wrap');
+  const wGenerico = document.getElementById('nh-resp-generico-wrap');
+  const wMant = document.getElementById('nh-resp-mant-wrap');
+  if (wChoque) wChoque.style.display = origen === 'camara' ? 'block' : 'none';
+  if (wMant) wMant.style.display = origen === 'mantenimiento' ? 'block' : 'none';
+  if (wGenerico) wGenerico.style.display = origen === 'mantenimiento' ? 'none' : 'block';
+}
+
+async function guardarNuevoHallazgo(){
+  const origen = fv('nh-origen');
+  const unidadId = fv('nh-unidad'); if (!unidadId) return finErr('Selecciona la unidad');
+  const titulo = fv('nh-titulo').trim(); if (!titulo) return finErr('Captura un título corto');
+  const payload = {
+    origen,
+    es_choque: origen === 'camara' && document.getElementById('nh-choque').checked,
+    unidad_id: unidadId,
+    titulo,
+    descripcion: fv('nh-descripcion').trim() || null
+  };
+  if (origen === 'mantenimiento'){
+    const r1 = fv('nh-responsable-mant'), r2 = fv('nh-responsable2-mant');
+    if (!r1) return finErr('Elige al Gerente Operativo responsable');
+    if (!r2) return finErr('Elige al supervisor operativo responsable');
+    if (r1 === r2) return finErr('El Gerente Operativo y el supervisor operativo deben ser dos personas distintas');
+    const p1 = BAND.personas.find(p=>p.id===r1), p2 = BAND.personas.find(p=>p.id===r2);
+    payload.responsable_id = r1; payload.responsable_nombre = p1?.nombre || '';
+    payload.responsable2_id = r2; payload.responsable2_nombre = p2?.nombre || '';
+  } else {
+    const r = fv('nh-responsable');
+    if (r){
+      const p = BAND.personas.find(x=>x.id===r);
+      payload.responsable_id = r; payload.responsable_nombre = p?.nombre || '';
+    }
+  }
+  // folio, detectado_por, los plazos (y el reporte en SHE si es choque) los pone SOLO el
+  // trigger monitoreo_hal_before_ins — nada de esto se manda desde aquí.
+  const { error } = await sb.from('monitoreo_hallazgos').insert(payload);
+  if (error) return finErr(error.message);
+  await audit('monitoreo', `Hallazgo de Monitoreo registrado: ${BAND_ORIGEN_LBL[origen]||origen} — ${titulo}`, origen==='camara' && payload.es_choque ? 'r' : 'b');
+  toast('Hallazgo registrado', 'success');
+  renderBandeja();
+}
+
+async function abrirAsignarHallazgo(id){
+  await cargarPersonasBandeja();
+  const personas = bandOpcionesPersonas();
+  const cuerpo = `
+    <label class="form-lbl">Responsable *</label>
+    <select class="form-input" id="ah-responsable" style="margin-bottom:10px">
+      <option value="">Selecciona…</option>
+      ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
+    </select>`;
+  finModal('Asignar responsable', cuerpo, () => guardarAsignarHallazgo(id), 'Asignar');
+}
+async function guardarAsignarHallazgo(id){
+  const r = fv('ah-responsable'); if (!r) return finErr('Elige un responsable');
+  const p = BAND.personas.find(x=>x.id===r);
+  // El trigger antes-de-actualizar es quien decide si quedó tarde (vencido_asignacion) y
+  // mueve el estado a 'asignado' — aquí solo mandamos QUIÉN queda como responsable.
+  const { error } = await sb.from('monitoreo_hallazgos').update({ responsable_id: r, responsable_nombre: p?.nombre || '' }).eq('id', id);
+  if (error) return finErr(error.message);
+  await audit('monitoreo', `Hallazgo asignado a ${p?.nombre || r}`, 'b');
+  toast('Responsable asignado', 'success');
+  renderBandeja();
+}
+
+async function marcarAtendidoHallazgo(id){
+  const { error } = await sb.from('monitoreo_hallazgos').update({ estado: 'atendido' }).eq('id', id);
+  if (error){ toast(error.message, 'error'); return; }
+  await audit('monitoreo', 'Hallazgo de mantenimiento marcado como atendido', 'b');
+  toast('Marcado como atendido', 'success');
+  renderBandeja();
+}
+
+function abrirCerrarHallazgo(id){
+  const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
+  const esChoque = h.origen === 'camara' && h.es_choque;
+  const cuerpo = `
+    ${finArea(esChoque ? 'Nota (ej. dónde quedó guardado el video) *' : 'Nota de cierre *', 'ch-nota', '')}
+    ${finCampo(esChoque ? 'Referencia del video/clip' : 'Evidencia (foto, folio o número)', 'ch-evidencia', 'text', '')}`;
+  finModal(esChoque ? 'Guardar evidencia y cerrar' : (h.origen==='mantenimiento' ? 'Marcar como resuelto' : 'Cerrar hallazgo'),
+    cuerpo, () => guardarCerrarHallazgo(id), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
+}
+async function guardarCerrarHallazgo(id){
+  const nota = fv('ch-nota').trim(); if (!nota) return finErr('Captura una nota de cierre');
+  const evid = fv('ch-evidencia').trim();
+  // cerrado_en/cerrado_por y el golpe de Score si se vence el trigger los pone antes-de-
+  // actualizar (monitoreo_hal_before_upd) — aquí solo mandamos la nota y la evidencia.
+  const { error } = await sb.from('monitoreo_hallazgos').update({
+    estado: 'cerrado', nota_cierre: nota, evidencia: evid ? [evid] : []
+  }).eq('id', id);
+  if (error) return finErr(error.message);
+  await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}`, 'g');
+  toast('Hallazgo cerrado', 'success');
+  renderBandeja();
+}
+
+// ─── Informe semanal (vive dentro de Auditoría, solo Dirección la ve) ───
+async function renderInformeMonitoreo(){
+  const cont = document.getElementById('band-informe-body');
+  if (!cont) return;
+  const hoy = new Date();
+  const inicioSemana = new Date(hoy); inicioSemana.setDate(hoy.getDate() - ((hoy.getDay()+6)%7)); inicioSemana.setHours(0,0,0,0);
+  const rangoEl = document.getElementById('band-informe-rango');
+  if (rangoEl) rangoEl.textContent = `Semana del ${inicioSemana.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})} al ${hoy.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}`;
+
+  const { data, error } = await sb.from('monitoreo_hallazgos').select('*').gte('detectado_en', inicioSemana.toISOString());
+  if (error){ cont.innerHTML = `<div class="form-err show">Error cargando el informe: ${esc(error.message)}</div>`; return; }
+  const lista = data || [];
+  const porOrigen = {};
+  BAND_ORIGEN_LBL && Object.keys(BAND_ORIGEN_LBL).forEach(k => porOrigen[k] = lista.filter(h=>h.origen===k).length);
+  const cerrados = lista.filter(h=>h.estado==='cerrado').length;
+  const vencidos = lista.filter(bandVencido).length;
+  const notificadosShe = lista.filter(h=>h.estado==='notificado').length;
+
+  const tile = (lbl, v, cls) => `<div class="mcard ${cls||''}" style="margin:0"><div class="mcard-lbl">${lbl}</div><div class="mcard-val">${v}</div></div>`;
+  cont.innerHTML = `<div class="metrics c4" style="margin-bottom:0">
+      ${tile('Detectados esta semana', lista.length)}
+      ${tile('Cerrados', cerrados, 'g')}
+      ${tile('Vencidos', vencidos, 'r')}
+      ${tile('Choques notificados a SHE', notificadosShe, 'b')}
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:var(--text2)">
+      Por origen: ${Object.entries(porOrigen).map(([k,v])=>`${BAND_ORIGEN_LBL[k]}: <strong>${v}</strong>`).join(' · ')}
+    </div>`;
+}
+
+/* ═══ CASETAS ─ Fase 3 Monitoreo (piloto, dic-2026) ═══
+   Comparación semanal, unidad por unidad, entre lo que cobró Pase Connect y lo que Samsara
+   vio cruzar por la geocerca de cada caseta. Solo aplica a unidades Hooklift/Skiploader
+   (= "vasculante" en la jerga de Marco) — son las únicas cargadas en Pase Connect.
+   Ni Pase Connect ni Samsara están conectados a Bio-centralis todavía (eso es la Fase 4,
+   pendiente), así que los 2 números por unidad se capturan AQUÍ a mano cada semana; la
+   diferencia y el plazo de 48h para clasificar "necesaria"/"innecesaria" los calcula solo
+   el trigger de la base (casetas_sem_before_ins / _upd), igual que en la Bandeja. */
+const CASE = { lista:[] };
+
+function caseLunes(d){
+  const x = new Date(d); const dia = (x.getDay()+6)%7; x.setDate(x.getDate()-dia); x.setHours(0,0,0,0);
+  return x.toISOString().slice(0,10);
+}
+function caseOpcionesSemanas(){
+  const hoy = new Date(), opts = [];
+  for (let i=0;i<8;i++){
+    const d = new Date(hoy); d.setDate(d.getDate() - 7*i);
+    const lunes = caseLunes(d);
+    const fin = new Date(lunes+'T00:00:00'); fin.setDate(fin.getDate()+6);
+    const lbl = `${new Date(lunes+'T00:00:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short'})} – ${fin.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}${i===0?' (actual)':''}`;
+    opts.push([lunes, lbl]);
+  }
+  return opts;
+}
+function caseUnidadesAlcance(){ return DB.unidades.filter(u => ['Hooklift','Skiploader'].includes(u.tipo) && u.estatus !== 'baja'); }
+
+async function renderCasetas(){
+  const sel = document.getElementById('case-semana');
+  if (sel && !sel.dataset.listo){
+    sel.innerHTML = caseOpcionesSemanas().map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+    sel.dataset.listo = '1';
+  }
+  const semana = sel ? sel.value : caseLunes(new Date());
+  const { data, error } = await sb.from('casetas_semanal').select('*').eq('semana_inicio', semana);
+  if (error){ toast('Error cargando casetas: '+error.message, 'error'); return; }
+  CASE.lista = data || [];
+
+  const unidades = caseUnidadesAlcance();
+  const ahora = new Date();
+  const filas = unidades.map(u => ({ u, row: CASE.lista.find(r => String(r.unidad_id) === String(u.id)) || null }));
+
+  const setM = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+  setM('case-m-alcance', unidades.length);
+  setM('case-m-disc', filas.filter(f => f.row && f.row.diferencia).length);
+  setM('case-m-vencidas', filas.filter(f => f.row && !f.row.clasificacion && f.row.fecha_limite_clasificacion && new Date(f.row.fecha_limite_clasificacion) < ahora).length);
+  setM('case-m-clasificadas', filas.filter(f => f.row && f.row.clasificacion).length);
+
+  const filtro = (document.getElementById('case-filter')||{}).value || '';
+  const filasFiltradas = filas.filter(({row}) => {
+    if (filtro === 'sin_capturar') return !row || row.pase_connect_cruces===null || row.samsara_cruces===null;
+    if (filtro === 'con_discrepancia') return row && row.diferencia;
+    if (filtro === 'vencidas') return row && !row.clasificacion && row.fecha_limite_clasificacion && new Date(row.fecha_limite_clasificacion) < ahora;
+    return true;
+  });
+
+  const cont = document.getElementById('case-body');
+  if (!cont) return;
+  if (!filasFiltradas.length){
+    cont.innerHTML = `<div class="empty" style="padding:30px"><div class="empty-title" style="font-size:12px">Sin unidades para este filtro</div></div>`;
+    return;
+  }
+  cont.innerHTML = filasFiltradas.map(({u,row}) => {
+    const sinCapturar = !row || row.pase_connect_cruces===null || row.samsara_cruces===null;
+    const vencidaSinClasificar = row && !row.clasificacion && row.fecha_limite_clasificacion && new Date(row.fecha_limite_clasificacion) < ahora;
+    let clasifCel;
+    if (sinCapturar) clasifCel = `<button class="btn sm" data-cap="fleet" onclick="abrirCapturarCasetas('${u.id}','${semana}')">Capturar</button>`;
+    else if (!row.diferencia) clasifCel = `<span class="tag g">Sin discrepancia</span>`;
+    else if (row.clasificacion) clasifCel = `<span class="tag ${row.clasificacion==='necesaria'?'b':'m'}">${row.clasificacion==='necesaria'?'Necesaria':'Innecesaria'}</span>${row.vencido?' <span class="tag r">tardía</span>':''}`;
+    else clasifCel = `<button class="btn sm" data-cap="fleet" onclick="clasificarCasetas('${row.id}','necesaria')">Necesaria</button> <button class="btn sm" data-cap="fleet" onclick="clasificarCasetas('${row.id}','innecesaria')">Innecesaria</button>`;
+    return `<div class="ftbl-row" style="grid-template-columns:100px 1fr 90px 90px 90px 110px 1fr">
+      <div class="bak-lbl">${esc(u.bak)}</div>
+      <div>${esc(u.tipo)}</div>
+      <div>${row && row.pase_connect_cruces!==null ? row.pase_connect_cruces : '—'}</div>
+      <div>${row && row.samsara_cruces!==null ? row.samsara_cruces : '—'}</div>
+      <div style="font-weight:800;color:var(--${row && row.diferencia ? 'red':'text3'})">${row && row.diferencia!==null ? (row.diferencia>0?'+':'')+row.diferencia : '—'}</div>
+      <div style="font-size:11px">${!sinCapturar && row.fecha_limite_clasificacion && !row.clasificacion ? new Date(row.fecha_limite_clasificacion).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) + (vencidaSinClasificar?' <span class="tag r">Vencido</span>':'') : '—'}</div>
+      <div>${clasifCel}${!sinCapturar ? ` <button class="btn sm" style="margin-left:4px" data-cap="fleet" onclick="abrirCapturarCasetas('${u.id}','${semana}')" title="Recapturar números">✎</button>` : ''}</div>
+    </div>`;
+  }).join('');
+  applyRoleVisibility();
+}
+
+function abrirCapturarCasetas(unidadId, semana){
+  const u = DB.unidades.find(x => String(x.id) === String(unidadId));
+  const row = CASE.lista.find(r => String(r.unidad_id) === String(unidadId));
+  const cuerpo = `
+    <div style="font-size:11px;color:var(--text2);margin-bottom:10px">${esc(u?.bak||'')} · semana del ${new Date(semana+'T00:00:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}</div>
+    ${finCampo('Cruces cobrados en Pase Connect *', 'cc-pase', 'number', row?.pase_connect_cruces ?? '')}
+    ${finCampo('Monto cobrado (opcional)', 'cc-monto', 'number', row?.pase_connect_monto ?? '')}
+    ${finCampo('Cruces vistos en Samsara *', 'cc-samsara', 'number', row?.samsara_cruces ?? '')}`;
+  finModal('Captura semanal de casetas', cuerpo, () => guardarCapturarCasetas(unidadId, semana), 'Guardar');
+}
+async function guardarCapturarCasetas(unidadId, semana){
+  const pase = fv('cc-pase'), samsara = fv('cc-samsara');
+  if (pase === '' || samsara === '') return finErr('Captura ambos números de cruces');
+  const payload = {
+    semana_inicio: semana, unidad_id: unidadId,
+    pase_connect_cruces: parseInt(pase)||0,
+    pase_connect_monto: fv('cc-monto') === '' ? null : parseFloat(fv('cc-monto')),
+    samsara_cruces: parseInt(samsara)||0
+  };
+  // diferencia, fecha_limite_clasificacion y vencido los calcula SOLO el trigger de la base
+  // (casetas_sem_before_ins / _upd) — aquí nada más mandamos los 2 números capturados.
+  const { error } = await sb.from('casetas_semanal').upsert(payload, { onConflict:'semana_inicio,unidad_id' });
+  if (error) return finErr(error.message);
+  const u = DB.unidades.find(x => String(x.id) === String(unidadId));
+  await audit('monitoreo', `Captura semanal de casetas: ${u?.bak||''} — Pase Connect ${payload.pase_connect_cruces} / Samsara ${payload.samsara_cruces}`, 'b');
+  toast('Captura guardada', 'success');
+  renderCasetas();
+}
+async function clasificarCasetas(id, valor){
+  const { error } = await sb.from('casetas_semanal').update({ clasificacion: valor }).eq('id', id);
+  if (error){ toast(error.message, 'error'); return; }
+  await audit('monitoreo', `Discrepancia de casetas marcada como ${valor}`, valor==='necesaria' ? 'b' : 'm');
+  toast('Clasificación guardada', 'success');
+  renderCasetas();
+}
+
 async function renderMuro(){
   const esRH = muroEsRHoDir();
+  const puedePublicar = muroPuedePublicar();
   const comp = document.getElementById('muro-composer');
-  comp.style.display = esRH ? 'block' : 'none';
+  comp.style.display = puedePublicar ? 'block' : 'none';
   const fb = document.getElementById('muro-filtro-btn'); if (fb) fb.style.display = esDireccionReal() && currentUser.role === 'direccion_ceo' ? 'inline-flex' : 'none';
-  if (esRH){
+  if (puedePublicar){
     document.getElementById('muro-comp-av').innerHTML = avatarHtml(currentUser.userId, currentUser.name, 40);
-    document.getElementById('muro-comp-txt').textContent = `¿Qué quieres compartir, ${currentUser.name.split(' ')[0]}?`;
+    document.getElementById('muro-comp-txt').textContent = esRH ? `¿Qué quieres compartir, ${currentUser.name.split(' ')[0]}?` : 'Publicar aviso de seguridad…';
   }
   renderRojosMuro();
   renderAvisoAsistenciaMuro();
@@ -11565,9 +12505,9 @@ async function renderMuro(){
         ${avatarHtml(p.autor_id, p.autor_nombre, 40)}
         <div style="min-width:0;flex:1">
           <div style="font-size:13px;font-weight:700;color:var(--text)">${esc(p.autor_nombre||'—')}</div>
-          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag b" style="padding:1px 6px">${esc(p.categoria)}</span>${muroFijadoActivo(p) ? ' · 📌 Fijado' : ''}</div>
+          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag ${p.categoria==='Seguridad'?'r':'b'}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span>${muroFijadoActivo(p) ? ' · 📌 Fijado' : ''}</div>
         </div>
-        ${esRH ? `<button class="btn sm danger" title="Eliminar" onclick="event.stopPropagation();eliminarPublicacion('${p.id}')">🗑</button>` : ''}
+        ${muroPuedeBorrar(p) ? `<button class="btn sm danger" title="Eliminar" onclick="event.stopPropagation();eliminarPublicacion('${p.id}')">🗑</button>` : ''}
       </div>
       <div onclick="abrirPublicacion('${p.id}')" style="cursor:pointer">
         ${p.contenido ? `<div style="font-size:14px;line-height:1.5;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:6px">${esc(p.contenido)}</div>` : ''}
@@ -11620,7 +12560,7 @@ function pintarPublicacion(id){
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
       ${avatarHtml(p.autor_id, p.autor_nombre, 44)}
       <div><div style="font-size:14px;font-weight:700">${esc(p.autor_nombre || '—')}</div>
-      <div style="font-size:10px;color:var(--text3)">${new Date(p.created_at).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' })} · <span class="tag b" style="padding:1px 6px">${esc(p.categoria)}</span></div></div>
+      <div style="font-size:10px;color:var(--text3)">${new Date(p.created_at).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' })} · <span class="tag ${p.categoria==='Seguridad'?'r':'b'}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span></div></div>
     </div>
     ${p.contenido ? `<div style="font-size:15px;line-height:1.55;white-space:pre-wrap;margin-bottom:12px">${esc(p.contenido)}</div>` : ''}
     ${n ? `<div style="display:grid;grid-template-columns:${n === 1 ? '1fr' : '1fr 1fr'};gap:3px;margin-bottom:12px">${im.map((u, i) => `<img src="${u}" alt="" onclick="verImagenMuro(this.src)" style="width:100%;display:block;cursor:zoom-in;object-fit:cover;border-radius:6px;${n === 1 ? 'max-height:480px' : 'height:200px'};${n === 3 && i === 0 ? 'grid-column:1/3;' : ''}">`).join('')}</div>` : ''}
@@ -11668,6 +12608,8 @@ function eliminarComentarioMuro(id){
    ═══════════════════════════════════════════════════════════════════ */
 const SHE = { inv:{}, tab:'muro', reps:[], salud:{}, soloAbiertos:true, cat:[], pos:null };
 const SHE_TIPOS = { incidente:'Incidente', condicion_insegura:'Condición insegura', casi_accidente:'Casi accidente', accidente:'Accidente', ambiental:'Evento ambiental' };
+/* Catálogo del tipo de aviso cuando SHE publica en el Bio-Muro (categoría fija "Seguridad") */
+const SHE_AVISO_TIPOS = { alerta:'Alerta', campania:'Campaña', recordatorio:'Recordatorio', epp:'Uso de EPP', simulacro:'Simulacro', normativa:'Normativa / NOM', otro:'Otro' };
 const SHE_SEM = { verde:['g','Verde','#2e9e5b'], amarillo:['a','Amarillo','#e0a100'], rojo:['r','Rojo','#d64545'] };
 const SHE_IMPORTANCIA = {
   verde:    { t:'Importancia baja', d:'No hay riesgo inmediato. Es un aviso o una mejora. SHE lo revisa en su seguimiento normal.' },
@@ -14519,7 +15461,7 @@ function rtIrAFecha(f){ const el = document.getElementById('rt-fecha'); if (el){
 async function rtCargar(){
   if (!RT.fecha) return;
   const { data, error } = await sb.from('ordenes_servicio')
-    .select('id,folio,estado,fecha,hora,hora_llegada,hora_fin,completada_at,cliente_nombre,direccion,ruta_id,ruta_nombre,operador_id,operador_nombre,ayudante1,ayudante2,unidad_id,unidad_bak,motivo_no_realizada,tipos,volumen,foto_llegada_path,foto_sitio_path,foto_salida_path,firma_cliente_path,firma_cliente_nombre,cliente_razon,contacto,comentarios,lat,lng')
+    .select('id,folio,estado,fecha,hora,hora_llegada,hora_fin,completada_at,cliente_nombre,direccion,ruta_id,ruta_nombre,operador_id,operador_nombre,ayudante1,ayudante2,unidad_id,unidad_bak,motivo_no_realizada,tipos,volumen,foto_llegada_path,foto_sitio_path,foto_salida_path,firma_cliente_path,firma_cliente_nombre,cliente_razon,contacto,comentarios,lat,lng,ticket_disposicion_path,ticket_disposicion_subido_en')
     .eq('fecha', RT.fecha).neq('estado', 'anulada').order('hora', { ascending:true }).limit(2000);
   if (error){ document.getElementById('rt-unidades').innerHTML = `<div class="empty-sub" style="padding:14px">No se pudieron cargar las rutas: ${esc(error.message)}</div>`; return; }
   RT.filas = data || [];
@@ -14620,11 +15562,37 @@ function rtPuedeOperar(o){
   return !!currentUser && currentUser.role === 'chofer' && !!currentUser.colaboradorId && o.operador_id === currentUser.colaboradorId
     && RT.fecha === hoyLocal() && (o.estado === 'programada' || o.estado === 'en_sitio');
 }
+function rtEsUnidadHooklift(o){ return (DB.unidades || []).find(u => u.id === o.unidad_id)?.tipo === 'Hooklift'; }
+function rtTicketHtml(o){
+  if (!rtEsUnidadHooklift(o) || o.estado !== 'completada' || !rcEsDirecto()) return '';
+  if (o.ticket_disposicion_path) return `<button class="btn sm" onclick="rtVerTicket('${esc(o.id)}')">✓ Ticket de disposición</button>`;
+  return `<label class="btn sm primary" style="cursor:pointer;display:inline-flex;align-items:center">Subir ticket de disposición final<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="rtSubirTicket('${esc(o.id)}',this)"></label>`;
+}
+async function rtSubirTicket(id, inp){
+  const file = inp.files[0]; if (!file) return;
+  inp.disabled = true;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('El archivo no debe pasar de 10 MB');
+    const ext = (file.name.split('.').pop() || 'pdf').toLowerCase();
+    const path = await subirArchivoStorage('disposicion', `${id}/ticket_${Date.now()}.${ext}`, file);
+    const { error } = await sb.from('ordenes_servicio').update({ ticket_disposicion_path:path, ticket_disposicion_subido_por:currentUser.id, ticket_disposicion_subido_en:new Date().toISOString() }).eq('id', id);
+    if (error) throw error;
+    await audit('config', 'Ticket de disposición final subido para la orden ' + id, 'b');
+    toast('Ticket de disposición guardado', 'success');
+    rtCargar();
+  } catch(e){ toast(e.message || String(e), 'error'); }
+  finally { inp.disabled = false; }
+}
+async function rtVerTicket(id){
+  const o = RT.filas.find(x => x.id === id); if (!o || !o.ticket_disposicion_path) return;
+  try { const url = await urlFirmadaStorage('disposicion', o.ticket_disposicion_path, 120); window.open(url, '_blank'); }
+  catch(e){ toast(e.message || String(e), 'error'); }
+}
 function rtAccionesHtml(o){
   const id = esc(o.id);
   if (o.estado === 'completada' && (o.foto_llegada_path || o.foto_sitio_path || o.foto_salida_path || o.firma_cliente_path))
-    return `<div style="flex-basis:100%;margin:2px 0 4px"><button class="btn sm" onclick="rtVerEvidencia('${id}')">Ver evidencia</button></div>`;
-  if (!rtPuedeOperar(o)) return '';
+    return `<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px"><button class="btn sm" onclick="rtVerEvidencia('${id}')">Ver evidencia</button>${rtTicketHtml(o)}</div>`;
+  if (!rtPuedeOperar(o)) return rtTicketHtml(o) ? `<div style="flex-basis:100%;margin:2px 0 4px">${rtTicketHtml(o)}</div>` : '';
   return `<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px">
     ${o.estado === 'programada' ? `<button class="btn sm primary" onclick="rtLlegue('${id}')">Llegué al sitio (foto)</button>` : `<span style="flex-basis:100%;font-size:11px;color:var(--amber)">Ya llegaste. Falta cerrar: fotos de sitio y salida, y firma del cliente.</span><button class="btn sm primary" onclick="rtCompletarServicio('${id}')">Terminar servicio (fotos y firma)</button>`}
     <button class="btn sm danger" onclick="rtNoRealizada('${id}')">No se pudo realizar</button></div>`;
@@ -14921,6 +15889,67 @@ function rcActualizarBotones(){
   const b = document.getElementById('rt-btn-crear'); if (!b) return;
   b.style.display = rcPuedeCrear() ? '' : 'none';
   b.textContent = rcEsDirecto() ? '＋ Crear ruta' : '＋ Solicitar ruta';
+  const hb = document.getElementById('rt-btn-hooklift'); if (hb) hb.style.display = hkPuedeAsignar() ? '' : 'none';
+}
+
+/* ====== ASIGNACIÓN MANUAL DE HOOKLIFT ======
+   Para el Gerente Operativo (y Dirección): asigna de forma manual una unidad Hooklift a un
+   punto de recolección (clientes con tolva de 7 a 30 m3, catálogo public.hooklift_puntos).
+   Reutiliza el mismo motor de órdenes que "Crear ruta" (RPC crear_ruta_dia), marcando el
+   servicio como extraordinario, para que la orden aparezca igual en Rutas/comprobantes/CSV
+   y quede lista para el ticket de disposición final una vez completada. */
+const HK = { puntos:[], unidades:[], personal:[] };
+function hkPuedeAsignar(){ return rcEsDirecto(); }
+async function abrirAsignarHooklift(){
+  if (!hkPuedeAsignar()) return;
+  const [r1, r2, r3] = await Promise.all([
+    sb.from('hooklift_puntos').select('id,nombre,direccion,m3,cliente_id').eq('activo', true).order('nombre'),
+    sb.from('unidades').select('id,bak,chofer_id,estatus').eq('tipo', 'Hooklift').order('bak'),
+    sb.rpc('rutas_catalogo_personal')
+  ]);
+  HK.puntos = r1.data || []; HK.unidades = r2.data || []; HK.personal = r3.data || [];
+  if (!HK.puntos.length){ toast('No hay puntos de recolección dados de alta para Hooklift todavía.', 'info'); return; }
+  if (!HK.unidades.length){ toast('No hay unidades tipo Hooklift dadas de alta.', 'info'); return; }
+  const ops = HK.personal.filter(p => p.puesto === 'Operador').map(p => [p.id, p.nombre]);
+  const cuerpo =
+    finSelect('Punto de recolección (7 a 30 m³)', 'hk-punto', HK.puntos.map(p => [p.id, p.nombre + ' — ' + p.m3 + ' m³']), '', 'Elige un punto…').replace('<select ', '<select onchange="hkPuntoCambio()" ') +
+    `<div id="hk-dir" style="font-size:11px;color:var(--text3);margin:-6px 0 10px"></div>` +
+    finCampo('Fecha', 'hk-fecha', 'date', hoyLocal(), '') +
+    finSelect('Unidad Hooklift', 'hk-unidad', HK.unidades.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), '', 'Elige una unidad…').replace('<select ', '<select onchange="hkUnidadCambio()" ') +
+    finSelect('Operador', 'hk-operador', ops, '', 'Sin operador') +
+    finArea('Notas (opcional)', 'hk-notas', '');
+  finModal('Asignar Hooklift', cuerpo, hkGuardar, 'Asignar');
+  hkPuntoCambio();
+}
+function hkPuntoCambio(){
+  const p = HK.puntos.find(x => x.id === document.getElementById('hk-punto')?.value);
+  const d = document.getElementById('hk-dir'); if (d) d.textContent = p && p.direccion ? p.direccion : '';
+}
+function hkUnidadCambio(){
+  const u = HK.unidades.find(x => x.id === document.getElementById('hk-unidad')?.value);
+  const sel = document.getElementById('hk-operador');
+  if (u && u.chofer_id && sel && [...sel.options].some(o => o.value === u.chofer_id)) sel.value = u.chofer_id;
+}
+async function hkGuardar(){
+  const puntoId = document.getElementById('hk-punto').value, fecha = document.getElementById('hk-fecha').value;
+  const unidadId = document.getElementById('hk-unidad').value;
+  if (!puntoId) return finErr('Elige un punto de recolección');
+  if (!fecha) return finErr('Indica la fecha');
+  if (!unidadId) return finErr('Elige la unidad Hooklift');
+  const p = HK.puntos.find(x => x.id === puntoId); if (!p) return finErr('Punto no encontrado');
+  const operadorId = document.getElementById('hk-operador').value || null;
+  const notas = (document.getElementById('hk-notas').value || '').trim();
+  const payload = {
+    fecha, nombre: 'HOOKLIFT · ' + p.nombre, extraordinaria: true,
+    motivo_extra: 'Asignación manual de Hooklift' + (notas ? ' — ' + notas : ''),
+    ruta_id: null, unidad_id: unidadId, operador_id: operadorId, ayudante1: null, ayudante2: null,
+    clientes: [{ nombre: p.nombre, direccion: p.direccion || null, horario: null, m3: p.m3, codigo: null, cliente_id: p.cliente_id, tipo: null }]
+  };
+  const { data, error } = await sb.rpc('crear_ruta_dia', { p: payload });
+  if (error) return finErr(error.message);
+  await audit('config', `Hooklift asignado manualmente: ${p.nombre} (${p.m3} m³) — unidad, fecha ${fecha}`, 'b');
+  toast('Hooklift asignado. Se creó la orden de servicio.', 'success');
+  if (fecha === document.getElementById('rt-fecha')?.value) rtCargar();
 }
 async function abrirCrearRuta(){
   if (!rcPuedeCrear()) return;
@@ -15643,7 +16672,10 @@ async function renderConfig(){
   const { data, error } = await sb.from('configuracion').select('*').eq('id', 1).maybeSingle();
   if (error){ toast('Error cargando configuración: '+error.message,'error'); }
   if (data){
-    DB.cfg = { empresa:data.empresa||'', rfc:data.rfc||'', resp:data.resp||'', d1:data.d1, d2:data.d2, d3:data.d3 };
+    DB.cfg = { empresa:data.empresa||'', rfc:data.rfc||'', resp:data.resp||'', d1:data.d1, d2:data.d2, d3:data.d3,
+      monAsignar:data.monitoreo_plazo_asignar_h, monCerrar:data.monitoreo_plazo_cerrar_h, monMulta:data.monitoreo_plazo_multa_h,
+      monChoque:data.monitoreo_plazo_choque_h, monMantAtender:data.monitoreo_plazo_mant_atender_h, monMantResolver:data.monitoreo_plazo_mant_resolver_h,
+      monCasetas:data.monitoreo_plazo_casetas_h };
   }
   document.getElementById('cfg-empresa').value = DB.cfg.empresa;
   document.getElementById('cfg-rfc').value = DB.cfg.rfc;
@@ -15651,6 +16683,13 @@ async function renderConfig(){
   document.getElementById('cfg-d1').value = DB.cfg.d1;
   document.getElementById('cfg-d2').value = DB.cfg.d2;
   document.getElementById('cfg-d3').value = DB.cfg.d3;
+  document.getElementById('cfg-mon-asignar').value = DB.cfg.monAsignar;
+  document.getElementById('cfg-mon-cerrar').value = DB.cfg.monCerrar;
+  document.getElementById('cfg-mon-multa').value = DB.cfg.monMulta;
+  document.getElementById('cfg-mon-choque').value = DB.cfg.monChoque;
+  document.getElementById('cfg-mon-mant-atender').value = DB.cfg.monMantAtender;
+  document.getElementById('cfg-mon-mant-resolver').value = DB.cfg.monMantResolver;
+  document.getElementById('cfg-mon-casetas').value = DB.cfg.monCasetas;
   renderBodegasConfig();
   await cargarAreasSupabase();
   renderAreasConfig();
@@ -15672,6 +16711,13 @@ async function guardarConfig(){
     d1: parseInt(document.getElementById('cfg-d1').value)||30,
     d2: parseInt(document.getElementById('cfg-d2').value)||15,
     d3: parseInt(document.getElementById('cfg-d3').value)||7,
+    monitoreo_plazo_asignar_h: parseInt(document.getElementById('cfg-mon-asignar').value)||24,
+    monitoreo_plazo_cerrar_h: parseInt(document.getElementById('cfg-mon-cerrar').value)||72,
+    monitoreo_plazo_multa_h: parseInt(document.getElementById('cfg-mon-multa').value)||24,
+    monitoreo_plazo_choque_h: parseInt(document.getElementById('cfg-mon-choque').value)||24,
+    monitoreo_plazo_mant_atender_h: parseInt(document.getElementById('cfg-mon-mant-atender').value)||12,
+    monitoreo_plazo_mant_resolver_h: parseInt(document.getElementById('cfg-mon-mant-resolver').value)||8,
+    monitoreo_plazo_casetas_h: parseInt(document.getElementById('cfg-mon-casetas').value)||48,
     updated_by: currentUser.userId
   };
   const { error } = await sb.from('configuracion').update(payload).eq('id', 1);
