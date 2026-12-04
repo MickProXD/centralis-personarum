@@ -2512,6 +2512,7 @@ select.form-input option{background:var(--bg2)}
         <option value="Celebración">Celebración</option>
         <option value="Reconocimiento">Reconocimiento</option>
         <option value="Recordatorio">Recordatorio</option>
+        <option value="Seguridad">Seguridad</option>
       </select>
       <div id="pub-she-wrap" style="display:none">
         <div style="font-size:10.5px;color:var(--text3);margin:-4px 0 8px">Como SHE, solo puedes publicar en el Muro sobre seguridad. Elige el tipo de aviso.</div>
@@ -12609,7 +12610,7 @@ function eliminarComentarioMuro(id){
 const SHE = { inv:{}, tab:'muro', reps:[], salud:{}, soloAbiertos:true, cat:[], pos:null };
 const SHE_TIPOS = { incidente:'Incidente', condicion_insegura:'Condición insegura', casi_accidente:'Casi accidente', accidente:'Accidente', ambiental:'Evento ambiental' };
 /* Catálogo del tipo de aviso cuando SHE publica en el Bio-Muro (categoría fija "Seguridad") */
-const SHE_AVISO_TIPOS = { alerta:'Alerta', campania:'Campaña', recordatorio:'Recordatorio', epp:'Uso de EPP', simulacro:'Simulacro', normativa:'Normativa / NOM', otro:'Otro' };
+const SHE_AVISO_TIPOS = { alerta:'Alerta', campania:'Campaña', recordatorio:'Recordatorio', epp:'Uso de EPP', simulacro:'Simulacro', normativa:'Normativa / NOM', platica5:'Plática de 5 minutos', otro:'Otro' };
 const SHE_SEM = { verde:['g','Verde','#2e9e5b'], amarillo:['a','Amarillo','#e0a100'], rojo:['r','Rojo','#d64545'] };
 const SHE_IMPORTANCIA = {
   verde:    { t:'Importancia baja', d:'No hay riesgo inmediato. Es un aviso o una mejora. SHE lo revisa en su seguimiento normal.' },
