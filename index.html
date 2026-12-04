@@ -12532,16 +12532,32 @@ async function renderMuro(){
 /* Apollo "presenta" los avisos de seguridad de SHE con una burbuja llamativa arriba del Muro
    (mismo componente de burbujas del Manual, pose "alto" = advertencia). Es presentación dentro
    de Bio-centralis; cuando se reactive el bot de WhatsApp, puede tomar esta misma lista
-   (publicaciones categoria='Seguridad') para reenviarla ahí también. */
+   (publicaciones categoria='Seguridad') para reenviarla ahí también.
+   Por persona (localStorage, igual que bellVisto): la burbuja de un aviso desaparece en cuanto
+   esa persona le da "Ver publicación", o sola a las 12h de publicado, lo que pase primero. */
+const apolloAvisoVistosKey = () => 'bio_apollo_aviso_vistos_' + (currentUser ? currentUser.userId : '');
+function apolloAvisoVistos(){ try { return JSON.parse(localStorage.getItem(apolloAvisoVistosKey()) || '[]'); } catch(e){ return []; } }
+function apolloAvisoMarcarVisto(id){
+  try {
+    const v = apolloAvisoVistos();
+    if (!v.includes(id)) localStorage.setItem(apolloAvisoVistosKey(), JSON.stringify([...v, id].slice(-50)));
+  } catch(e){}
+}
+function verApolloAvisoSeguridad(id){
+  apolloAvisoMarcarVisto(id);
+  renderApolloAvisoSeguridad();
+  abrirPublicacion(id);
+}
 async function renderApolloAvisoSeguridad(){
   const cont = document.getElementById('muro-apollo-aviso'); if (!cont) return;
-  const desde = new Date(Date.now() - 2 * 864e5).toISOString(); // últimas 48h
-  const recientes = MURO.pubs.filter(p => p.categoria === 'Seguridad' && p.created_at >= desde && p.autor_id !== currentUser.userId);
+  const desde = new Date(Date.now() - 12 * 36e5).toISOString(); // últimas 12h
+  const vistos = apolloAvisoVistos();
+  const recientes = MURO.pubs.filter(p => p.categoria === 'Seguridad' && p.created_at >= desde && p.autor_id !== currentUser.userId && !vistos.includes(p.id));
   if (!recientes.length){ cont.innerHTML = ''; return; }
   const u = recientes[0]; // MURO.pubs ya viene ordenada por fecha (más nueva primero)
   const etiqueta = u.tipo_aviso ? (SHE_AVISO_TIPOS[u.tipo_aviso] || u.tipo_aviso).toLowerCase() : 'un aviso';
-  cont.innerHTML = apolloBubble('alto', `<p><strong>¡Nuevo aviso de seguridad!</strong> ${esc(u.autor_nombre || 'SHE')} publicó ${esc(etiqueta)}${recientes.length > 1 ? ` (y ${recientes.length - 1} más en estos días)` : ''}. ¡Échale un ojo! 🦺</p>
-    <button class="btn sm primary" style="margin-top:6px" onclick="abrirPublicacion('${u.id}')">Ver publicación</button>`);
+  cont.innerHTML = apolloBubble('alto', `<p><strong>¡Nuevo aviso de seguridad!</strong> ${esc(u.autor_nombre || 'SHE')} publicó ${esc(etiqueta)}${recientes.length > 1 ? ` (y ${recientes.length - 1} más en estas horas)` : ''}. ¡Échale un ojo! 🦺</p>
+    <button class="btn sm primary" style="margin-top:6px" onclick="verApolloAvisoSeguridad('${u.id}')">Ver publicación</button>`);
 }
 
 async function reaccionarMuro(pubId, tipo){
