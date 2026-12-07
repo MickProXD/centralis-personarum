@@ -14086,6 +14086,35 @@ async function scoreDatos(){
   ]);
   return { res: r.data || { total:100, por_tipo:{} }, ev: ev.data || [], cump: cu.data || null };
 }
+// Termómetro de score para choferes: dónde está hoy respecto a los 3 umbrales de
+// Samsara (50/30/20) y qué tan lejos está del siguiente, para que sepa qué tan
+// urgente es reaccionar — no solo "tu score bajó", sino "a esto te acercas".
+function scoreTermometro(total){
+  const pos = pct => Math.max(0, Math.min(100, pct));
+  const marcador = (valor, label) => `<div style="position:absolute;left:${pos(valor)}%;top:-2px;bottom:-2px;width:2px;background:var(--text3)"></div><div style="position:absolute;left:${pos(valor)}%;top:20px;transform:translateX(-50%);font-size:9px;color:var(--text3);white-space:nowrap">${label}</div>`;
+  let msg, color;
+  if (total > 50){ msg = `Te faltan <strong>${total - 50}</strong> pts para entrar a evaluación obligatoria (50 o menos).`; color = '#3a9d5c'; }
+  else if (total > 30){ msg = `Estás en evaluación obligatoria. Te faltan <strong>${total - 30}</strong> pts para la alerta de atención (30 o menos).`; color = '#e0a100'; }
+  else if (total > 20){ msg = `Estás en alerta de atención. Te faltan <strong>${total - 20}</strong> pts para que se tenga que bajar al operador de la unidad (20 o menos).`; color = '#e0772a'; }
+  else { msg = `Zona crítica: protocolo de baja inmediata de la unidad.`; color = '#d64545'; }
+  return `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:16px 0 8px">Qué tan cerca estás de una alerta de manejo</div>
+    <div class="panel" style="padding:18px 16px 28px">
+      <div style="position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#d64545 0 15%,#e0772a 15% 23%,#e0a100 23% 38%,#3a9d5c 38% 100%);margin:0 4px">
+        ${marcador(20,'20')}${marcador(30,'30')}${marcador(50,'50')}
+        <div style="position:absolute;left:${Math.round(pos(total*100/130))}%;top:-8px;transform:translateX(-50%)">
+          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${color}"></div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--text2);margin-top:16px">${msg}</div>
+      <div style="font-family:var(--head);font-size:11px;font-weight:800;margin:14px 0 6px;color:var(--text3)">CÓMO RECUPERAS PUNTOS</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.9">
+        Checklist de la unidad entregado <strong style="color:#3a9d5c">+5</strong> ·
+        Lavado programado con evidencia a tiempo <strong style="color:#3a9d5c">+10</strong> ·
+        Respuesta a tiempo con evidencia a una falla <strong style="color:#3a9d5c">+10</strong> ·
+        Mes completo con el 100% de tus parámetros <strong style="color:#3a9d5c">+15</strong>
+      </div>
+    </div>`;
+}
 function scoreBloque(d){
   const total = d.res.total ?? 100, pt = d.res.por_tipo || {}, niv = insNivel(total), c = d.cump;
   const fila = (ok, t, det) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="flex:1">${esc(t)}</span><span style="color:var(--text3);font-size:11px">${esc(det || '')}</span><span class="tag ${ok ? 'g' : 'r'}">${ok ? 'Al corriente' : 'Pendiente'}</span></div>`;
@@ -14098,22 +14127,40 @@ function scoreBloque(d){
       <div style="width:96px;height:96px;border-radius:50%;border:6px solid ${niv[1]};display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="font-family:var(--head);font-size:28px;font-weight:900;line-height:1">${total}</div><div style="font-size:10px;color:var(--text3)">puntos</div></div>
       <div style="flex:1;min-width:200px"><div style="font-family:var(--head);font-size:16px;font-weight:900;color:${niv[1]}">${niv[0]}</div>
         <div style="font-size:12px;color:var(--text2);margin-top:4px">Todos empiezan en 100 puntos. Sube con checklists, lavados con evidencia y respuestas a tiempo; baja cuando algo queda sin entregar en su fecha o sin evidencia.</div></div>
-    </div>${cumpl}
+    </div>${currentUser.role === 'chofer' ? scoreTermometro(total) : ''}${cumpl}
     <div style="font-family:var(--head);font-size:12px;font-weight:800;margin:16px 0 8px">Mi historial</div>
     <div class="panel" style="padding:6px 16px">${d.ev.map(e => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="flex:1">${esc(INS_EV[e.tipo] || e.nota || e.tipo)}</span><span style="color:var(--text3);font-size:11px">${opFechaHora(e.created_at)}</span><span class="tag ${e.puntos >= 0 ? 'g' : 'r'}">${e.puntos > 0 ? '+' : ''}${e.puntos}</span></div>`).join('') || '<div class="empty-sub" style="padding:14px">Aún no tienes movimientos.</div>'}</div>`;
+}
+const SCORE_ALERTA_TXT = { evaluacion_obligatoria:'Evaluación obligatoria (≤50 pts)', alerta_atencion:'Alerta de atención (≤30 pts)', baja_inmediata:'Baja inmediata de la unidad (≤20 pts)' };
+function scoreAlertaAtender(id){
+  finModal('Atender alerta de score', finArea('Nota: qué se hizo (examen agendado, seguimiento dado, unidad reasignada...)', 'sa-nota', ''), async () => {
+    const nota = fv('sa-nota').trim(); if (nota.length < 3) return finErr('Describe brevemente qué se hizo');
+    const { error } = await sb.rpc('score_alerta_atender', { p_id:id, p_nota:nota });
+    if (error) return finErr(error.message);
+    toast('Alerta atendida', 'success');
+    renderInsignias(true);
+  }, 'Marcar como atendida');
 }
 async function renderInsignias(sinEvaluar){
   const cont = document.getElementById('ins-body'); if (!cont) return;
   if (!sinEvaluar) await insigniasEvaluar(true);
   const equipoOk = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional' || currentUser.role === 'rh' || opEsDireccion();
-  const [lg, d, eq] = await Promise.all([
+  const [lg, d, eq, al] = await Promise.all([
     logrosDatos(),
     opScoreAplica() ? scoreDatos() : Promise.resolve(null),
-    equipoOk ? sb.rpc('score_equipo') : Promise.resolve({ data:[] })
+    equipoOk ? sb.rpc('score_equipo') : Promise.resolve({ data:[] }),
+    equipoOk ? sb.rpc('score_alertas_pendientes') : Promise.resolve({ data:[] })
   ]);
   const roles = { chofer:'Chofer', supervisor:'Gerente Operativo', supervisor_regional:'Supervisor Regional', administrativo:'Administrativo operativo' };
   cont.innerHTML = `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:0 0 8px">Logros</div>` + logrosHtml(lg.mias, lg.res) +
     (d ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:22px 0 8px">Mi score</div>` + scoreBloque(d) : '') +
+    (equipoOk ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:22px 0 8px">Alertas de score pendientes de atender</div>
+    <div class="panel" style="padding:6px 16px">${(al.data || []).map(a => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;flex-wrap:wrap">
+        <span style="flex:1;min-width:140px"><strong>${esc(a.chofer_nombre)}</strong> <span style="color:var(--text3)">· ${esc(a.unidad_bak || 'sin unidad')}</span></span>
+        <span class="tag ${a.tipo === 'baja_inmediata' ? 'r' : a.tipo === 'alerta_atencion' ? 'a' : 'b'}">${esc(SCORE_ALERTA_TXT[a.tipo] || a.tipo)}</span>
+        <span style="font-size:11px;color:var(--text3)">score: ${a.score_en_momento} · plazo ${opFechaHora(a.fecha_limite)}${a.vencido ? ' · <strong style="color:#d64545">VENCIDA</strong>' : ''}</span>
+        <button class="btn sm" onclick="scoreAlertaAtender('${a.id}')">Atendí</button>
+      </div>`).join('') || '<div class="empty-sub" style="padding:14px">Sin alertas pendientes.</div>'}</div>` : '') +
     (equipoOk ? `<div style="font-family:var(--head);font-size:12px;font-weight:800;margin:22px 0 8px">Score del equipo operativo</div>
     <div class="panel" style="padding:6px 16px">${(eq.data || []).map(p => { const n = insNivel(p.total); return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="flex:1;min-width:0"><strong>${esc(p.nombre)}</strong> <span style="color:var(--text3)">· ${esc(roles[p.rol] || p.rol)}</span></span><span style="font-size:11px;color:${n[1]};font-weight:700">${n[0]}</span><span class="tag b">${p.total}</span></div>`; }).join('') || '<div class="empty-sub" style="padding:14px">Sin datos.</div>'}</div>` : '');
 }
