@@ -4524,14 +4524,18 @@ const ROLES = {
 const CAPS = {
   she: {
     // SHE: Bio-Muro (pestaña Seguridad), su asistencia y su perfil. Datos de salud y gasto los limita el servidor.
-    pages:['dashboard','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
+    // 8-dic-2026: se agrega 'procesos' (solo lectura) — Marco quiere poder dirigir
+    // procesos específicos a SHE como área propia.
+    pages:['dashboard','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias','procesos'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   monitoreo: {
-    pages:['dashboard','flota','documentos','equipos','combustible','bandeja','preventivo','casetas','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
+    // 8-dic-2026: se agrega 'procesos' (solo lectura) — Monitoreo como área propia
+    // para selección precisa de a quién va dirigido cada proceso.
+    pages:['dashboard','flota','documentos','equipos','combustible','bandeja','preventivo','casetas','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias','procesos'],
     fleet:true, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4539,7 +4543,9 @@ const CAPS = {
   },
   mantenimiento: {
     // Mantenimiento: solo solicitudes de mantenimiento aprobadas, informes de reparación y avance. Nada de personal, finanzas ni documentos.
-    pages:['mantenimiento','miperfil','manual'],
+    // 8-dic-2026: se agrega 'procesos' (solo lectura) — Mantenimiento como área propia
+    // para selección precisa de a quién va dirigido cada proceso.
+    pages:['mantenimiento','miperfil','manual','procesos'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4547,7 +4553,9 @@ const CAPS = {
   },
   chofer: {
     // Operativo: solo ve su camión asignado (RLS lo limita), su asistencia y el Muro
-    pages:['dashboard','flota','rutas','mantenimiento','combustible','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    // 8-dic-2026: se agrega 'procesos' (solo lectura) — "Operativos de campo" como
+    // área propia para selección precisa de a quién va dirigido cada proceso.
+    pages:['dashboard','flota','rutas','mantenimiento','combustible','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad','procesos'],
     fleet:false, personnel:'self', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -11350,8 +11358,12 @@ async function renderKPIs(){
    guarda en la columna dirigido_a (text[]); el filtrado de quién puede
    VER cada proceso ya lo hace la base de datos (RLS), no hace falta
    filtrar aquí en el cliente. 8-dic-2026, a pedido de Marco. ── */
-const AREA_PROCESO_POR_ROL = { supervisor:'operacion', direccion_ceo:'direccion', rh:'rh', administracion:'administracion', administrativo:'administracion' };
-const AREA_PROCESO_LABEL = { operacion:'Gerencia Operativa', administracion:'Gerencia Administrativa', rh:'RH', direccion:'Dirección', ti:'TI' };
+// 8-dic-2026: catálogo de áreas ampliado a pedido de Marco para selección precisa
+// ("administrativos, operativos de campo, mantenimiento, de todas las areas").
+// NO incluye "supervisor_regional" como área propia porque Marco ya decidió
+// (3-dic-2026) que ese rol no ve finanzas/procesos.
+const AREA_PROCESO_POR_ROL = { supervisor:'operacion', direccion_ceo:'direccion', rh:'rh', administracion:'administracion', administrativo:'administrativo', mantenimiento:'mantenimiento', chofer:'chofer', monitoreo:'monitoreo', she:'she' };
+const AREA_PROCESO_LABEL = { direccion:'Dirección', ti:'TI', rh:'RH', administracion:'Gerencia Administrativa', administrativo:'Administrativos', operacion:'Gerencia Operativa', chofer:'Operativos de campo', mantenimiento:'Mantenimiento', monitoreo:'Monitoreo', she:'SHE' };
 let tempProcesoFile = null;
 let editingProcesoId = null;
 
@@ -11472,7 +11484,10 @@ async function verProcesoArchivo(storagePath){
 
 async function renderProcesos(){
   const cont = document.getElementById('procesos-list');
-  const bnp=document.getElementById('btn-nuevo-proceso'); if(bnp) bnp.style.display = currentUser.role==='administrativo' ? 'none' : '';
+  // Roles que solo RECIBEN procesos dirigidos a su área (no crean/editan): administrativo,
+  // mantenimiento, chofer (operativos de campo), monitoreo, she.
+  const SOLO_LECTURA_PROCESOS = ['administrativo','mantenimiento','chofer','monitoreo','she'];
+  const bnp=document.getElementById('btn-nuevo-proceso'); if(bnp) bnp.style.display = SOLO_LECTURA_PROCESOS.includes(currentUser.role) ? 'none' : '';
   const { data, error } = await sb.from('procesos').select('*').order('area').order('created_at', { ascending:false });
   if (error){ cont.innerHTML = '<div class="empty" style="padding:24px">Error al cargar procesos</div>'; return; }
   if (!data || !data.length){
