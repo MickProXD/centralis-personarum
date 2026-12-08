@@ -1162,6 +1162,10 @@ select.form-input option{background:var(--bg2)}
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
           Combustibles
         </div>
+        <div class="sb-item" data-page="preventivo" onclick="nav('preventivo',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
+          Mantenimiento preventivo <span id="bdg-preventivo" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+        </div>
         <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
           Bandeja de Monitoreo <span id="bdg-bandeja" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
@@ -1845,6 +1849,20 @@ select.form-input option{background:var(--bg2)}
   <div id="page-mantenimiento" class="page fadein" style="max-width:820px;margin:0 auto">
     <div class="row" style="margin-bottom:14px"><div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento</div></div>
     <div id="mant-body"></div>
+  </div>
+
+  <!-- MANTENIMIENTO PREVENTIVO (programa de servicios por unidad: aceite/filtros/lavado y engrasado) -->
+  <div id="page-preventivo" class="page fadein" style="max-width:900px;margin:0 auto">
+    <div class="row" style="margin-bottom:14px">
+      <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento preventivo</div>
+    </div>
+    <div class="metrics c4" style="margin-bottom:14px">
+      <div class="kpi-card mcard r"><div class="mcard-lbl">Atrasadas</div><div class="mcard-val" id="prev-kpi-atrasado">0</div></div>
+      <div class="kpi-card mcard a"><div class="mcard-lbl">Próximas (30 días)</div><div class="mcard-val" id="prev-kpi-proximo">0</div></div>
+      <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
+      <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
+    </div>
+    <div id="prev-body"></div>
   </div>
 
   <!-- SOLICITUDES OPERATIVAS -->
@@ -2582,6 +2600,36 @@ select.form-input option{background:var(--bg2)}
         <textarea class="form-input" id="caldia-nota-desc" rows="2" style="margin-bottom:8px"></textarea>
         <button class="btn primary sm" onclick="guardarNotaCalendario()">+ Agregar nota</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDITAR / REGISTRAR SERVICIO PREVENTIVO -->
+<div class="overlay" id="modal-preventivo" onclick="if(event.target===this)closeModal('modal-preventivo')">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="prev-modal-titulo">Mantenimiento preventivo</div>
+      <button class="modal-close" onclick="closeModal('modal-preventivo')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div id="prev-modal-obs" style="font-size:11.5px;color:var(--text3);margin-bottom:12px"></div>
+      <div class="grid2" style="gap:10px">
+        <div><label class="form-lbl">Último servicio</label><input type="date" class="form-input" id="prev-ultimo"></div>
+        <div><label class="form-lbl">Fecha real de servicio</label><input type="date" class="form-input" id="prev-real"></div>
+        <div><label class="form-lbl">Próximo servicio</label><input type="date" class="form-input" id="prev-siguiente"></div>
+        <div><label class="form-lbl">Lavado y engrasado — último</label><input type="date" class="form-input" id="prev-lavado"></div>
+        <div><label class="form-lbl">Intervalo (km)</label><input type="number" class="form-input" id="prev-ikm"></div>
+        <div><label class="form-lbl">Intervalo (hrs. motor)</label><input type="number" class="form-input" id="prev-ihr"></div>
+        <div><label class="form-lbl">Km al último servicio</label><input type="number" class="form-input" id="prev-kmultimo"></div>
+        <div><label class="form-lbl">Km hoy</label><input type="number" class="form-input" id="prev-kmhoy"></div>
+        <div><label class="form-lbl">Hrs. motor</label><input type="number" class="form-input" id="prev-hrsmotor"></div>
+      </div>
+      <label class="form-lbl" style="margin-top:10px">Observaciones</label>
+      <textarea class="form-input" id="prev-observaciones" rows="2"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('modal-preventivo')">Cancelar</button>
+      <button class="btn primary" onclick="guardarPreventivo()">Guardar</button>
     </div>
   </div>
 </div>
@@ -4473,7 +4521,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   monitoreo: {
-    pages:['dashboard','flota','documentos','equipos','combustible','bandeja','casetas','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
+    pages:['dashboard','flota','documentos','equipos','combustible','bandeja','preventivo','casetas','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias'],
     fleet:true, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4496,7 +4544,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   supervisor: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:true,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4512,7 +4560,7 @@ const CAPS = {
   // no trata directamente con las unidades registradas en Bio-centralis (eso es cosa del
   // Gerente Operativo/Monitoreo). RLS de monitoreo_hallazgos ya lo refleja (is_bandeja_role()).
   supervisor_regional: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4541,7 +4589,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   direccion_ceo: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','calendario','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','seguridad','miperfil','manual','muro'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','calendario','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','seguridad','miperfil','manual','muro'],
     fleet:true, personnel:'all', editPersonnel:'all', baja:true,
     sites:'all', createSite:true, permisosLegales:true, permisos:true,
     config:true, auditoria:true, kpis:true, compliance:true,
@@ -7365,7 +7413,7 @@ function nav(page, el){
   const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
-  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', calendario:'Calendario', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', casetas:'Casetas' };
+  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', calendario:'Calendario', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas' };
   if (currentUser.role === 'chofer'){ titles.flota = 'Mi unidad'; titles.unidad = 'Mi unidad'; }
   document.getElementById('tb-title').textContent = titles[page] || page;
   document.getElementById('tb-crumb').textContent = '';
@@ -7398,6 +7446,7 @@ function nav(page, el){
   if (page === 'equipos') renderEquipos();
   if (page === 'combustible') renderCombustible();
   if (page === 'bandeja') renderBandeja();
+  if (page === 'preventivo') renderPreventivo();
   if (page === 'casetas') renderCasetas();
   closeDot3All();
 }
@@ -13517,6 +13566,136 @@ const MANT_SOL_TIPOS = [['falla_urgente', 'Falla o reparación urgente'], ['mate
 const mantSolFiltro = s => MANT_SOL_TIPOS.some(t => t[0] === s.tipo);
 const mantFechaCorta = f => (typeof fmtFechaCorta === 'function' ? fmtFechaCorta(f) : f);
 
+// ═══════════════════════════════════════════════════════════════════
+// MANTENIMIENTO PREVENTIVO (8-dic-2026)
+// Programa de servicios básicos por unidad (cambio de aceite/filtros,
+// niveles, lavado y engrasado) — tabla bg_preventivos, creada en
+// septiembre como base de esta función y ahora con su propia pantalla.
+// No se cruza con "Mantenimiento" (mant_informes/solicitudes_op), que es
+// para solicitudes correctivas aprobadas; esto es el calendario de
+// servicios preventivos que Marco lleva con su proveedor de taller.
+// ═══════════════════════════════════════════════════════════════════
+let PREV = { rows:[], unidades:{} };
+
+function prevEstado(siguienteStr){
+  if (!siguienteStr) return 'revisar';
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const sig = parseFecha(siguienteStr);
+  if (!sig) return 'revisar';
+  const dias = Math.round((sig - hoy) / 86400000);
+  if (dias < 0) return 'atrasado';
+  if (dias <= 30) return 'proximo';
+  return 'aldia';
+}
+function prevDias(siguienteStr){
+  const sig = parseFecha(siguienteStr); if (!sig) return null;
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  return Math.round((sig - hoy) / 86400000);
+}
+
+async function renderPreventivo(){
+  const cont = document.getElementById('prev-body'); if (!cont) return;
+  const [pv, uni] = await Promise.all([
+    sb.from('bg_preventivos').select('*'),
+    sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak')
+  ]);
+  PREV.unidades = {}; (uni.data || []).forEach(u => { PREV.unidades[u.id] = u; });
+  PREV.rows = (pv.data || []).filter(r => PREV.unidades[r.unidad_id] && PREV.unidades[r.unidad_id].estatus !== 'baja');
+
+  const grupos = { atrasado:[], proximo:[], aldia:[], revisar:[] };
+  PREV.rows.forEach(r => grupos[prevEstado(r.siguiente)].push(r));
+  grupos.atrasado.sort((a,b) => prevDias(a.siguiente) - prevDias(b.siguiente));
+  grupos.proximo.sort((a,b) => prevDias(a.siguiente) - prevDias(b.siguiente));
+  grupos.aldia.sort((a,b) => prevDias(a.siguiente) - prevDias(b.siguiente));
+  grupos.revisar.sort((a,b) => PREV.unidades[a.unidad_id].bak.localeCompare(PREV.unidades[b.unidad_id].bak));
+
+  const set = (id,n) => { const e = document.getElementById(id); if (e) e.textContent = n; };
+  set('prev-kpi-atrasado', grupos.atrasado.length);
+  set('prev-kpi-proximo', grupos.proximo.length);
+  set('prev-kpi-aldia', grupos.aldia.length);
+  set('prev-kpi-revisar', grupos.revisar.length);
+
+  const puedeEditar = can('fleet');
+  const SECCIONES = [
+    ['atrasado', 'Atrasadas', 'r'],
+    ['proximo', 'Próximas (30 días)', 'a'],
+    ['revisar', 'Sin datos suficientes / revisar', 'b'],
+    ['aldia', 'Al día', 'g'],
+  ];
+  const fila = r => {
+    const u = PREV.unidades[r.unidad_id];
+    const dias = prevDias(r.siguiente);
+    const lbl = r.siguiente
+      ? (dias < 0 ? `Atrasado ${Math.abs(dias)} día${Math.abs(dias)===1?'':'s'}` : dias===0 ? 'Hoy' : `En ${dias} día${dias===1?'':'s'}`)
+      : 'Sin fecha calculable';
+    return `<div class="doc-row"${puedeEditar?` style="cursor:pointer" onclick="abrirPreventivo('${r.unidad_id}')"`:''}>
+      <div style="flex:1">
+        <div class="doc-name">${esc(u.bak)} <span style="font-weight:400;color:var(--text3);font-size:11px">${esc(u.marca||'')} ${esc(u.modelo||'')}</span></div>
+        <div class="doc-meta">Próximo: ${r.siguiente ? esc(r.siguiente) : '—'} · ${esc(lbl)}${r.observaciones ? ' · ' + esc(r.observaciones.split('[')[0].trim()) : ''}</div>
+      </div>
+    </div>`;
+  };
+  cont.innerHTML = SECCIONES.map(([key, titulo, tag]) => {
+    const arr = grupos[key];
+    if (!arr.length) return '';
+    return `<div style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span class="tag ${tag}">${arr.length}</span>
+        <span style="font-family:var(--head);font-weight:800;font-size:12px">${titulo}</span>
+      </div>
+      <div class="panel" style="padding:0;overflow:hidden">${arr.map(fila).join('')}</div>
+    </div>`;
+  }).join('') || '<div class="empty" style="padding:24px"><div class="empty-sub">No hay unidades con programa de mantenimiento preventivo cargado</div></div>';
+
+  opBadges();
+}
+
+function abrirPreventivo(unidadId){
+  if (!can('fleet')) return;
+  const r = PREV.rows.find(x => x.unidad_id === unidadId); if (!r) return;
+  const u = PREV.unidades[unidadId];
+  document.getElementById('prev-modal-titulo').textContent = `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim();
+  document.getElementById('prev-modal-obs').textContent = r.observaciones || '';
+  document.getElementById('prev-ultimo').value = r.ultimo_servicio || '';
+  document.getElementById('prev-real').value = r.fecha_real || '';
+  document.getElementById('prev-siguiente').value = r.siguiente || '';
+  document.getElementById('prev-lavado').value = r.lavado_ultimo || '';
+  document.getElementById('prev-ikm').value = r.intervalo_km ?? '';
+  document.getElementById('prev-ihr').value = r.intervalo_hrs ?? '';
+  document.getElementById('prev-kmultimo').value = r.km_ultimo ?? '';
+  document.getElementById('prev-kmhoy').value = r.km_hoy ?? '';
+  document.getElementById('prev-hrsmotor').value = r.hrs_motor ?? '';
+  document.getElementById('prev-observaciones').value = r.observaciones || '';
+  PREV._editando = unidadId;
+  openModal('modal-preventivo');
+}
+
+async function guardarPreventivo(){
+  const unidadId = PREV._editando; if (!unidadId) return;
+  const fv = id => { const v = document.getElementById(id).value; return v === '' ? null : v; };
+  const fn = id => { const v = document.getElementById(id).value; return v === '' ? null : Number(v); };
+  const payload = {
+    ultimo_servicio: fv('prev-ultimo'),
+    fecha_real: fv('prev-real'),
+    siguiente: fv('prev-siguiente'),
+    lavado_ultimo: fv('prev-lavado'),
+    intervalo_km: fn('prev-ikm'),
+    intervalo_hrs: fn('prev-ihr'),
+    km_ultimo: fn('prev-kmultimo'),
+    km_hoy: fn('prev-kmhoy'),
+    hrs_motor: fn('prev-hrsmotor'),
+    observaciones: document.getElementById('prev-observaciones').value.trim() || null,
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await sb.from('bg_preventivos').update(payload).eq('unidad_id', unidadId);
+  if (error){ toast(error.message, 'error'); return; }
+  const u = PREV.unidades[unidadId];
+  await audit('mantenimiento', `Mantenimiento preventivo actualizado: <strong>${esc(u?.bak || '')}</strong>`, 'b');
+  closeModal('modal-preventivo');
+  toast('Guardado', 'success');
+  renderPreventivo();
+}
+
 async function renderMantenimiento(){
   const cont = document.getElementById('mant-body'); if (!cont) return;
   const ger = mantEsGerencia();
@@ -14608,6 +14787,11 @@ async function opBadges(){
       }
       set('bdg-sol', n);
     }
+    if (caps().pages.includes('preventivo')){
+      const hoyIso = fmtDate(new Date());
+      const { data } = await sb.from('bg_preventivos').select('siguiente').lt('siguiente', hoyIso);
+      set('bdg-preventivo', (data || []).length);
+    }
     if (typeof sheVeTodo === 'function' && sheVeTodo()) renderRojosMuro();
   } catch(e){}
 }
@@ -14624,7 +14808,7 @@ const SYNC_RENDER = {
   kpis:() => renderKPIs(), procesos:() => renderProcesos(), muro:() => renderMuro(), finanzas:() => renderFinanzas(),
   miasistencia:() => renderMiAsistencia(), mantenimiento:() => renderMantenimiento(), solicitudes:() => renderSolicitudes(),
   insignias:() => renderInsignias(), seguridad:() => { renderSeg(); renderRojosMuro(); }, equipoasis:() => renderEquipoAsistencia(),
-  compliance:() => renderCompliance(), equipos:() => renderEquipos()
+  compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo()
 };
 function syncOcupado(){
   if (document.querySelector('.overlay.open')) return true;
