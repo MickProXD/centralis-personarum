@@ -2783,6 +2783,16 @@ select.form-input option{background:var(--bg2)}
     <div class="modal-body">
       <label class="form-lbl req">Título</label>
       <input class="form-input" id="proc-titulo" style="margin-bottom:10px">
+      <div class="grid2" style="gap:10px;margin-bottom:10px">
+        <div>
+          <label class="form-lbl req">Área responsable</label>
+          <select class="form-input" id="proc-area"></select>
+        </div>
+        <div>
+          <label class="form-lbl">Dirigido a <span style="font-weight:400;color:var(--text3)">(además de su propia área, quién más lo puede ver)</span></label>
+          <div id="proc-dirigido-a" style="display:flex;flex-wrap:wrap;gap:4px 10px;padding-top:7px"></div>
+        </div>
+      </div>
       <label class="form-lbl">Contenido / pasos</label>
       <textarea class="form-input" id="proc-contenido" rows="8" placeholder="Describe el proceso paso a paso..." style="margin-bottom:10px"></textarea>
       <label class="form-lbl">Archivo adjunto (PDF, opcional)</label><br>
@@ -11330,10 +11340,18 @@ async function renderKPIs(){
 // COMPLIANCE / CUMPLIMIENTO LEGAL
 // ═══════════════════════════════════════════════════════════════════
 /* ── Procesos por área — RH/Dirección ven todas; cada área ve/crea
-   solo los suyos. El área se asigna automáticamente según el rol
-   de quien crea el proceso. ── */
+   los suyos, MÁS los de cualquier otra área que explícitamente la haya
+   incluido en "dirigido_a" (visibilidad cruzada). El área responsable
+   se preselecciona según el rol de quien crea el proceso, pero ahora es
+   un <select> real: RH/Dirección pueden elegir cualquier área (incluida
+   "TI", que no es un rol del sistema — la cubre Dirección); el resto de
+   roles solo puede dejar la suya (así lo exige la política de la base
+   de datos al insertar). "Dirigido a" es de selección múltiple y se
+   guarda en la columna dirigido_a (text[]); el filtrado de quién puede
+   VER cada proceso ya lo hace la base de datos (RLS), no hace falta
+   filtrar aquí en el cliente. 8-dic-2026, a pedido de Marco. ── */
 const AREA_PROCESO_POR_ROL = { supervisor:'operacion', direccion_ceo:'direccion', rh:'rh', administracion:'administracion', administrativo:'administracion' };
-const AREA_PROCESO_LABEL = { operacion:'Gerencia Operativa', administracion:'Gerencia Administrativa', rh:'RH', direccion:'Dirección' };
+const AREA_PROCESO_LABEL = { operacion:'Gerencia Operativa', administracion:'Gerencia Administrativa', rh:'RH', direccion:'Dirección', ti:'TI' };
 let tempProcesoFile = null;
 let editingProcesoId = null;
 
@@ -11345,6 +11363,29 @@ function handleProcesoFile(input){
   document.getElementById('proc-fn').textContent = f.name;
 }
 
+// Pinta el <select> de área responsable y los checkboxes de "dirigido a".
+// Solo RH/Dirección pueden elegir un área distinta a la propia (así lo exige
+// la política de inserción en la base de datos); al resto se le muestra un
+// único valor ya seleccionado — sigue siendo un <select>, no texto libre.
+function poblarSelectoresAreaProceso(areaActual, dirigidoAActual){
+  const esRhODireccion = currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
+  const propia = AREA_PROCESO_POR_ROL[currentUser.role] || areaActual || 'operacion';
+  const opciones = esRhODireccion ? Object.keys(AREA_PROCESO_LABEL) : [propia];
+  const selArea = document.getElementById('proc-area');
+  selArea.innerHTML = opciones.map(a => `<option value="${a}">${esc(AREA_PROCESO_LABEL[a]||a)}</option>`).join('');
+  selArea.value = areaActual || propia;
+  selArea.disabled = opciones.length <= 1;
+
+  const dirigidoA = dirigidoAActual || [];
+  document.getElementById('proc-dirigido-a').innerHTML = Object.keys(AREA_PROCESO_LABEL).map(a => `
+    <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text2);font-weight:600">
+      <input type="checkbox" value="${a}" ${dirigidoA.includes(a) ? 'checked' : ''}> ${esc(AREA_PROCESO_LABEL[a])}
+    </label>`).join('');
+}
+function leerDirigidoASeleccionado(){
+  return [...document.querySelectorAll('#proc-dirigido-a input:checked')].map(i => i.value);
+}
+
 function abrirNuevoProceso(){
   editingProcesoId = null;
   tempProcesoFile = null;
@@ -11353,6 +11394,7 @@ function abrirNuevoProceso(){
   document.getElementById('proc-contenido').value = '';
   document.getElementById('proc-fn').textContent = 'Sin archivo';
   document.getElementById('err-proceso').classList.remove('show');
+  poblarSelectoresAreaProceso(null, null);
   openModal('modal-proceso');
 }
 
@@ -11366,36 +11408,39 @@ async function editarProceso(id){
   document.getElementById('proc-contenido').value = p.contenido || '';
   document.getElementById('proc-fn').textContent = p.nombre_archivo || 'Sin archivo';
   document.getElementById('err-proceso').classList.remove('show');
+  poblarSelectoresAreaProceso(p.area, p.dirigido_a);
   openModal('modal-proceso');
 }
 
 async function guardarProceso(){
   const titulo = document.getElementById('proc-titulo').value.trim();
   const contenido = document.getElementById('proc-contenido').value.trim();
+  const area = document.getElementById('proc-area').value;
+  const dirigidoA = leerDirigidoASeleccionado();
   const err = document.getElementById('err-proceso');
   if (!titulo){ err.textContent = 'El título es obligatorio'; err.classList.add('show'); return; }
+  if (!area){ err.textContent = 'El área responsable es obligatoria'; err.classList.add('show'); return; }
   err.classList.remove('show');
 
   let storagePath = null, nombreArchivo = null;
   if (tempProcesoFile){
     try {
-      storagePath = await subirArchivoStorage('procesos', `${AREA_PROCESO_POR_ROL[currentUser.role]||'general'}/${Date.now()}_${tempProcesoFile.name}`, tempProcesoFile);
+      storagePath = await subirArchivoStorage('procesos', `${area}/${Date.now()}_${tempProcesoFile.name}`, tempProcesoFile);
       nombreArchivo = tempProcesoFile.name;
     } catch(e){ err.textContent = 'Error subiendo el archivo: '+e.message; err.classList.add('show'); return; }
   }
 
   if (editingProcesoId){
-    const payload = { titulo, contenido, updated_at: new Date().toISOString() };
+    const payload = { titulo, contenido, area, dirigido_a: dirigidoA.length ? dirigidoA : null, updated_at: new Date().toISOString() };
     if (storagePath){ payload.storage_path = storagePath; payload.nombre_archivo = nombreArchivo; }
     const { error } = await sb.from('procesos').update(payload).eq('id', editingProcesoId);
     if (error){ err.textContent = error.message; err.classList.add('show'); return; }
     await audit('config', `Proceso <strong>${esc(titulo)}</strong> actualizado`, 'a');
     toast('Proceso actualizado','success');
   } else {
-    const area = AREA_PROCESO_POR_ROL[currentUser.role];
-    if (!area){ err.textContent = 'Tu rol no puede crear procesos'; err.classList.add('show'); return; }
     const { error } = await sb.from('procesos').insert({
       area, titulo, contenido, storage_path: storagePath, nombre_archivo: nombreArchivo,
+      dirigido_a: dirigidoA.length ? dirigidoA : null,
       creado_por: currentUser.userId, creado_por_nombre: currentUser.name
     });
     if (error){ err.textContent = error.message; err.classList.add('show'); return; }
@@ -11443,6 +11488,7 @@ async function renderProcesos(){
         <div style="flex:1;min-width:0">
           <div style="font-family:var(--head);font-weight:800;font-size:13px">${esc(p.titulo)}</div>
           <div style="font-size:10px;color:var(--text3);margin:2px 0 6px">Por ${esc(p.creado_por_nombre||'—')} · ${new Date(p.created_at).toLocaleDateString('es-MX')}</div>
+          ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-bottom:6px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
           ${p.contenido ? `<div style="font-size:12px;color:var(--text2);white-space:pre-wrap">${esc(p.contenido)}</div>` : ''}
         </div>
         <div style="flex-shrink:0;display:flex;gap:4px">
