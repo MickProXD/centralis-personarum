@@ -520,6 +520,7 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 .ph-btn{font-family:var(--head);font-size:10px;font-weight:700;color:var(--green);cursor:pointer;background:none;border:none;padding:0}
 .ph svg{width:13px;height:13px;flex-shrink:0}
 .metrics{display:grid;gap:10px;margin-bottom:14px}
+.metrics.c5{grid-template-columns:repeat(5,1fr)}
 .metrics.c4{grid-template-columns:repeat(4,1fr)}
 .metrics.c3{grid-template-columns:repeat(3,1fr)}
 .metrics.c2{grid-template-columns:repeat(2,1fr)}
@@ -794,7 +795,7 @@ select.form-input option{background:var(--bg2)}
   .tb-title{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #tb-actions{margin-left:auto}
   .content{padding:14px 12px 90px}
-  .metrics.c4,.metrics.c3{grid-template-columns:repeat(2,1fr)}
+  .metrics.c5,.metrics.c4,.metrics.c3{grid-template-columns:repeat(2,1fr)}
   .grid2,.grid2r{grid-template-columns:1fr}
   .panel:has(.ftbl-hdr),.panel:has(.atbl-hdr),.panel:has(.asis-grid){overflow-x:auto}
   .ftbl-hdr,.ftbl-row{min-width:640px}.atbl-hdr,.atbl-row{min-width:540px}.asis-grid{min-width:580px}
@@ -2063,35 +2064,58 @@ select.form-input option{background:var(--bg2)}
          es de mantenimiento, lo atienden y resuelven Gerente Operativo + supervisor operativo,
          con su propio plazo y su propio golpe de Score si se vence. -->
     <div id="page-bandeja" class="page fadein">
-      <div class="metrics c4">
+      <div class="metrics c5">
+        <div class="mcard r"><div class="mcard-lbl">Urgentes</div><div class="mcard-val" id="band-m-urgentes">0</div><div class="mcard-sub">Choque, o algún plazo vencido</div></div>
         <div class="mcard a"><div class="mcard-lbl">Abiertos</div><div class="mcard-val" id="band-m-abiertos">0</div><div class="mcard-sub">Nuevos + asignados + atendidos</div></div>
         <div class="mcard r"><div class="mcard-lbl">Vencidos</div><div class="mcard-val" id="band-m-vencidos">0</div><div class="mcard-sub">Algún plazo ya se pasó</div></div>
         <div class="mcard b"><div class="mcard-lbl">Notificados a SHE</div><div class="mcard-val" id="band-m-she">0</div><div class="mcard-sub">Choques pendientes de valuación</div></div>
         <div class="mcard g"><div class="mcard-lbl">Cerrados (mes)</div><div class="mcard-val" id="band-m-cerrados">0</div><div class="mcard-sub">—</div></div>
       </div>
+      <div class="panel" style="margin-bottom:14px">
+        <div style="padding:12px 16px;display:flex;gap:18px;flex-wrap:wrap;font-size:10.5px;color:var(--text3)">
+          <div><b style="color:var(--text2)"><span class="tag m" style="margin-right:4px">Mantenimiento</span></b>Falla mecánica de la unidad (aceite, luz de motor…). Atienden Gerente Operativo + supervisor operativo.</div>
+          <div><b style="color:var(--text2)"><span class="tag r" style="margin-right:4px">Seguridad</span></b>Choque detectado por cámara. Se notifica a SHE para valuación; supervisor y gerente también lo ven.</div>
+          <div><b style="color:var(--text2)"><span class="tag a" style="margin-right:4px">Manejo</span></b>Comportamiento al volante (cinturón, celular, exceso de velocidad, multa…). Avisa a supervisor, gerente y SHE.</div>
+        </div>
+      </div>
       <div class="panel">
         <div class="ph">
           <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
           <div class="ph-title">Hallazgos</div>
-          <input class="search-input" id="band-search" placeholder="Buscar folio, unidad…" oninput="renderBandeja()" style="width:190px">
-          <select class="form-input" id="band-filter-origen" onchange="renderBandeja()" style="width:150px;padding:5px 8px;font-size:11px">
+          <input class="search-input" id="band-search" placeholder="Buscar folio, unidad…" oninput="renderBandeja()" style="width:170px">
+          <select class="form-input" id="band-filter-determinante" onchange="renderBandeja()" style="width:140px;padding:5px 8px;font-size:11px">
+            <option value="">Todas las atenciones</option>
+            <option value="mantenimiento">Mantenimiento</option>
+            <option value="seguridad">Seguridad</option>
+            <option value="manejo">Manejo</option>
+          </select>
+          <select class="form-input" id="band-filter-grado" onchange="renderBandeja()" style="width:120px;padding:5px 8px;font-size:11px">
+            <option value="">Todo grado</option>
+            <option value="urgente">Urgente</option>
+            <option value="medio">Medio</option>
+            <option value="revisar">Revisar</option>
+          </select>
+          <select class="form-input" id="band-filter-origen" onchange="renderBandeja()" style="width:130px;padding:5px 8px;font-size:11px">
             <option value="">Todos los orígenes</option>
             <option value="camara">Cámara</option>
             <option value="mantenimiento">Mantenimiento</option>
             <option value="multa">Multa</option>
           </select>
-          <select class="form-input" id="band-filter-estado" onchange="renderBandeja()" style="width:140px;padding:5px 8px;font-size:11px">
+          <select class="form-input" id="band-filter-estado" onchange="renderBandeja()" style="width:130px;padding:5px 8px;font-size:11px">
             <option value="">Todos los estatus</option>
             <option value="abiertos">Abiertos</option>
             <option value="vencidos">Vencidos</option>
             <option value="cerrados">Cerrados</option>
           </select>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text2);margin-left:6px">
+            <input type="checkbox" id="band-agrupar-unidad" checked onchange="renderBandeja()">Agrupar por unidad
+          </label>
           <button class="ph-btn primary ml" data-cap="fleet" onclick="abrirNuevoHallazgo()">+ Nuevo hallazgo</button>
         </div>
-        <div class="ftbl-row" style="grid-template-columns:70px 120px 100px 1fr 1fr 110px 100px" id="band-head">
+        <div class="ftbl-row" style="grid-template-columns:70px 120px 150px 1fr 1fr 110px 100px" id="band-head">
           <div></div>
           <div>Folio</div>
-          <div>Origen</div>
+          <div>Atención / grado</div>
           <div>Unidad / título</div>
           <div>Responsable(s)</div>
           <div>Plazo</div>
@@ -12025,6 +12049,13 @@ function bandOpcionesSupervisorOperativo(){
 
 const BAND_ORIGEN_LBL = { camara:'Cámara', mantenimiento:'Mantenimiento', multa:'Multa', casetas:'Casetas', jornada:'Jornada' };
 const BAND_ESTADO_LBL = { nuevo:'Nuevo', asignado:'Asignado', atendido:'Atendido', notificado:'Notificado a SHE', cerrado:'Cerrado' };
+// determinante: a qué tipo de atención corresponde (lo calcula solo el trigger
+// monitoreo_hal_before_ins_clasificar, a partir de origen/es_choque/gravedad). grado_atencion:
+// urgencia para decidir qué ver primero — sube solo a 'urgente' si se vence algún plazo.
+const BAND_DET_LBL = { mantenimiento:'Mantenimiento', seguridad:'Seguridad', manejo:'Manejo' };
+const BAND_DET_TAG = { mantenimiento:'m', seguridad:'r', manejo:'a' };
+const BAND_GRADO_LBL = { urgente:'Urgente', medio:'Medio', revisar:'Revisar' };
+const BAND_GRADO_TAG = { urgente:'r', medio:'a', revisar:'m' };
 function bandVencido(h){ return !!(h.vencido_asignacion || h.vencido_atencion || h.vencido_resolucion || h.vencido_cierre); }
 function bandAbierto(h){ return h.estado !== 'cerrado'; }
 function bandEsMiHallazgo(h){ return currentUser.userId === h.responsable_id || currentUser.userId === h.responsable2_id; }
@@ -12037,6 +12068,56 @@ function bandPlazoVigente(h){
   return h.fecha_limite_cierre;
 }
 
+const BAND_GRADO_RANGO = { urgente:0, medio:1, revisar:2 };
+
+function bandFilaHtml(h){
+  const u = DB.unidades.find(x => String(x.id) === String(h.unidad_id));
+  const plazo = bandPlazoVigente(h);
+  const resp = [h.responsable_nombre, h.responsable2_nombre].filter(Boolean).join(' · ') || '—';
+  const puedeGestionar = can('fleet') || bandEsMiHallazgo(h);
+  let acciones = `<div class="dot3-item" onclick="verDetalleHallazgo('${h.id}')">
+      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
+    </div>`;
+  if (puedeGestionar && h.estado !== 'cerrado'){
+    if (h.origen !== 'mantenimiento' && h.estado === 'nuevo' && !h.responsable_id && can('fleet')){
+      acciones += `<div class="dot3-item" onclick="abrirAsignarHallazgo('${h.id}')">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="4" r="2"/><path d="M2 11c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/></svg>Asignar responsable
+      </div>`;
+    }
+    if (h.origen === 'mantenimiento' && h.estado === 'nuevo'){
+      acciones += `<div class="dot3-item" onclick="marcarAtendidoHallazgo('${h.id}')">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>Marcar como atendido
+      </div>`;
+    }
+    const puedeCerrar = h.origen === 'mantenimiento' ? h.estado === 'atendido' : h.estado !== 'cerrado';
+    if (puedeCerrar){
+      acciones += `<div class="dot3-item" onclick="abrirCerrarHallazgo('${h.id}')">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>${h.origen==='mantenimiento' ? 'Marcar como resuelto' : (h.estado==='notificado' ? 'Guardar evidencia y cerrar' : 'Cerrar')}
+      </div>`;
+    }
+  }
+  return `<div class="ftbl-row" style="grid-template-columns:70px 120px 150px 1fr 1fr 110px 100px">
+    <div class="dot3" onclick="event.stopPropagation()">
+      <button class="dot3-btn" onclick="toggleDot3('d3band-${h.id}')">
+        <svg fill="currentColor" viewBox="0 0 16 16"><circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg>
+      </button>
+      <div class="dot3-menu" id="d3band-${h.id}">${acciones}</div>
+    </div>
+    <div style="font-family:var(--head);font-weight:900;font-size:11px;color:var(--amber)">${esc(h.folio||'—')}</div>
+    <div style="display:flex;gap:4px;flex-wrap:wrap">
+      <span class="tag ${BAND_DET_TAG[h.determinante]||'m'}">${esc(BAND_DET_LBL[h.determinante]||h.determinante||'—')}</span>
+      <span class="tag ${BAND_GRADO_TAG[h.grado_atencion]||'m'}">${esc(BAND_GRADO_LBL[h.grado_atencion]||h.grado_atencion||'—')}</span>
+    </div>
+    <div>
+      <div class="cname">${esc(u ? u.bak : '—')}</div>
+      <div class="cnum">${esc(h.titulo||'—')}</div>
+    </div>
+    <div style="font-size:11px">${esc(resp)}</div>
+    <div style="font-size:11px">${plazo ? new Date(plazo).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'}</div>
+    <div><span class="tag ${h.estado==='cerrado' ? 'g' : (bandVencido(h) ? 'r' : 'a')}">${bandVencido(h) && h.estado!=='cerrado' ? 'Vencido' : esc(BAND_ESTADO_LBL[h.estado]||h.estado)}</span></div>
+  </div>`;
+}
+
 async function renderBandeja(){
   const { data, error } = await sb.from('monitoreo_hallazgos').select('*').order('detectado_en', { ascending:false });
   if (error){ toast('Error cargando la bandeja: '+error.message, 'error'); return; }
@@ -12044,6 +12125,7 @@ async function renderBandeja(){
 
   const ymMes = new Date().toISOString().slice(0,7);
   const setM = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+  setM('band-m-urgentes', BAND.lista.filter(h=>bandAbierto(h) && h.grado_atencion==='urgente').length);
   setM('band-m-abiertos', BAND.lista.filter(bandAbierto).length);
   setM('band-m-vencidos', BAND.lista.filter(bandVencido).length);
   setM('band-m-she', BAND.lista.filter(h=>h.estado==='notificado').length);
@@ -12052,14 +12134,19 @@ async function renderBandeja(){
   const cont = document.getElementById('band-body');
   if (!cont) return;
   const q = ((document.getElementById('band-search')||{}).value || '').toLowerCase();
+  const fdet = (document.getElementById('band-filter-determinante')||{}).value || '';
+  const fgr = (document.getElementById('band-filter-grado')||{}).value || '';
   const fo = (document.getElementById('band-filter-origen')||{}).value || '';
   const fe = (document.getElementById('band-filter-estado')||{}).value || '';
+  const agrupar = (document.getElementById('band-agrupar-unidad')||{}).checked;
   const list = BAND.lista.filter(h => {
     if (q){
       const u = DB.unidades.find(x=>String(x.id)===String(h.unidad_id));
       const hay = `${h.folio||''} ${u?u.bak:''} ${h.titulo||''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
+    if (fdet && h.determinante !== fdet) return false;
+    if (fgr && h.grado_atencion !== fgr) return false;
     if (fo && h.origen !== fo) return false;
     if (fe === 'abiertos' && !bandAbierto(h)) return false;
     if (fe === 'vencidos' && !bandVencido(h)) return false;
@@ -12076,48 +12163,38 @@ async function renderBandeja(){
     return;
   }
 
-  cont.innerHTML = list.map(h => {
-    const u = DB.unidades.find(x => String(x.id) === String(h.unidad_id));
-    const plazo = bandPlazoVigente(h);
-    const resp = [h.responsable_nombre, h.responsable2_nombre].filter(Boolean).join(' · ') || '—';
-    const puedeGestionar = can('fleet') || bandEsMiHallazgo(h);
-    let acciones = `<div class="dot3-item" onclick="verDetalleHallazgo('${h.id}')">
-        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
-      </div>`;
-    if (puedeGestionar && h.estado !== 'cerrado'){
-      if (h.origen !== 'mantenimiento' && h.estado === 'nuevo' && !h.responsable_id && can('fleet')){
-        acciones += `<div class="dot3-item" onclick="abrirAsignarHallazgo('${h.id}')">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="4" r="2"/><path d="M2 11c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/></svg>Asignar responsable
-        </div>`;
-      }
-      if (h.origen === 'mantenimiento' && h.estado === 'nuevo'){
-        acciones += `<div class="dot3-item" onclick="marcarAtendidoHallazgo('${h.id}')">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>Marcar como atendido
-        </div>`;
-      }
-      const puedeCerrar = h.origen === 'mantenimiento' ? h.estado === 'atendido' : h.estado !== 'cerrado';
-      if (puedeCerrar){
-        acciones += `<div class="dot3-item" onclick="abrirCerrarHallazgo('${h.id}')">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>${h.origen==='mantenimiento' ? 'Marcar como resuelto' : (h.estado==='notificado' ? 'Guardar evidencia y cerrar' : 'Cerrar')}
-        </div>`;
-      }
-    }
-    return `<div class="ftbl-row" style="grid-template-columns:70px 120px 100px 1fr 1fr 110px 100px">
-      <div class="dot3" onclick="event.stopPropagation()">
-        <button class="dot3-btn" onclick="toggleDot3('d3band-${h.id}')">
-          <svg fill="currentColor" viewBox="0 0 16 16"><circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg>
-        </button>
-        <div class="dot3-menu" id="d3band-${h.id}">${acciones}</div>
+  if (!agrupar){
+    const ordenado = [...list].sort((a,b) => (BAND_GRADO_RANGO[a.grado_atencion]??9) - (BAND_GRADO_RANGO[b.grado_atencion]??9) || new Date(b.detectado_en) - new Date(a.detectado_en));
+    cont.innerHTML = ordenado.map(bandFilaHtml).join('');
+    return;
+  }
+
+  // Agrupado por unidad: cada BAK es su propio bloque, con sus hallazgos ordenados por
+  // grado de atención (urgente primero). Las unidades con algo urgente suben al principio.
+  const grupos = new Map();
+  for (const h of list){
+    const key = String(h.unidad_id || 'sin-unidad');
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(h);
+  }
+  const bloques = [...grupos.entries()].map(([key, items]) => {
+    const u = DB.unidades.find(x => String(x.id) === key);
+    const peorGrado = items.reduce((p,h) => Math.min(p, BAND_GRADO_RANGO[h.grado_atencion] ?? 9), 9);
+    items.sort((a,b) => (BAND_GRADO_RANGO[a.grado_atencion]??9) - (BAND_GRADO_RANGO[b.grado_atencion]??9) || new Date(b.detectado_en) - new Date(a.detectado_en));
+    return { key, bak: u ? u.bak : 'Sin unidad', items, peorGrado };
+  }).sort((a,b) => a.peorGrado - b.peorGrado || a.bak.localeCompare(b.bak));
+
+  cont.innerHTML = bloques.map(g => {
+    const peorLbl = g.peorGrado <= 2 ? Object.keys(BAND_GRADO_RANGO).find(k => BAND_GRADO_RANGO[k] === g.peorGrado) : null;
+    return `<div class="band-grupo-unidad" style="margin-top:10px">
+      <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--bg3);border-radius:var(--r2) var(--r2) 0 0;border:1px solid var(--border);border-bottom:none">
+        <span style="font-family:var(--head);font-weight:900;font-size:12px">${esc(g.bak)}</span>
+        <span style="font-size:10.5px;color:var(--text3)">${g.items.length} hallazgo${g.items.length===1?'':'s'}</span>
+        ${peorLbl ? `<span class="tag ${BAND_GRADO_TAG[peorLbl]}" style="margin-left:auto">${BAND_GRADO_LBL[peorLbl]}</span>` : ''}
       </div>
-      <div style="font-family:var(--head);font-weight:900;font-size:11px;color:var(--amber)">${esc(h.folio||'—')}</div>
-      <div><span class="tag ${h.origen==='camara'&&h.es_choque ? 'r' : 'm'}">${esc(BAND_ORIGEN_LBL[h.origen]||h.origen)}${h.es_choque?' · choque':''}</span></div>
-      <div>
-        <div class="cname">${esc(u ? u.bak : '—')}</div>
-        <div class="cnum">${esc(h.titulo||'—')}</div>
+      <div style="border:1px solid var(--border);border-top:none;border-radius:0 0 var(--r2) var(--r2);overflow:hidden">
+        ${g.items.map(bandFilaHtml).join('')}
       </div>
-      <div style="font-size:11px">${esc(resp)}</div>
-      <div style="font-size:11px">${plazo ? new Date(plazo).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'}</div>
-      <div><span class="tag ${h.estado==='cerrado' ? 'g' : (bandVencido(h) ? 'r' : 'a')}">${bandVencido(h) && h.estado!=='cerrado' ? 'Vencido' : esc(BAND_ESTADO_LBL[h.estado]||h.estado)}</span></div>
     </div>`;
   }).join('');
 }
