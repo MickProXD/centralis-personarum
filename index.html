@@ -3723,6 +3723,11 @@ select.form-input option{background:var(--bg2)}
       </div>
       <label class="form-lbl" style="margin-top:12px">Accesorios incluidos</label>
       <input class="form-input" id="cel-accesorios" value="Cargador completo: Cable y Adaptador">
+      <label class="form-lbl" style="margin-top:12px">Resguardo firmado (PDF escaneado)</label><br>
+      <input type="file" id="cel-resguardo-file" accept=".pdf" onchange="handleCelResguardoFile(this)" style="display:none">
+      <button class="btn sm" onclick="document.getElementById('cel-resguardo-file').click()">Seleccionar PDF</button>
+      <span class="doc-upload-fn" id="cel-resguardo-fn" style="margin-left:8px">Sin resguardo subido</span>
+      <button class="btn sm" id="cel-resguardo-ver" style="display:none;margin-left:6px" onclick="verCelResguardo()">Ver PDF</button>
     </div>
     <div class="modal-foot">
       <button class="btn" onclick="closeModal('modal-alta-cel')">Cancelar</button>
@@ -9727,6 +9732,26 @@ async function guardarTag(){
 
 // ── Estado de edición del módulo ──────────────────────────────────
 let editingCelId = null;   // null = alta, string = edición
+let tempCelResguardoFile = null;  // PDF escaneado del resguardo/responsiva firmado, pendiente de subir
+
+function handleCelResguardoFile(input){
+  if (!input.files.length) return;
+  const f = input.files[0];
+  if (f.size > 10*1024*1024){ toast('Archivo excede 10 MB','error'); input.value=''; return; }
+  tempCelResguardoFile = f;
+  document.getElementById('cel-resguardo-fn').textContent = f.name;
+}
+
+function verResguardoCelId(id){ verCelResguardo(String(id)); }
+async function verCelResguardo(id){
+  const e = DB.equipos_moviles.find(x => String(x.id) === (id || editingCelId));
+  if (!e || !e.resguardo_storage_path){ toast('Este equipo no tiene resguardo subido','error'); return; }
+  try {
+    const url = await urlFirmadaStorage('equipos', e.resguardo_storage_path);
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) toast('El navegador bloqueó la ventana. Permite ventanas emergentes.','error');
+  } catch(err){ toast(err.message,'error'); }
+}
 
 // ── Modelo de datos: emitir nuevo registro vacío ──────────────────
 function nuevoCel(){
@@ -9793,6 +9818,9 @@ function renderEquipos(){
           <div class="dot3-item" onclick="generarResponsivaTelefono('${e.id}')">
             <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M3 1h5l3 3v8H3V2z"/><path d="M5 6h4M5 8h3"/></svg>Generar responsiva
           </div>
+          ${e.resguardo_storage_path ? `<div class="dot3-item" onclick="verResguardoCelId('${e.id}')">
+            <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M3 1h5l3 3v8H3V2z"/><path d="M4.5 7l1.5 1.5L8.5 5.5"/></svg>Ver resguardo firmado
+          </div>` : ''}
           <div class="dot3-sep"></div>
           <div class="dot3-item danger" onclick="eliminarCel('${e.id}')">
             <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Eliminar equipo
@@ -9836,6 +9864,9 @@ function abrirAltaCel(){
   if (acc) acc.value = 'Cargador completo: Cable y Adaptador';
   const est = document.getElementById('cel-estatus');
   if (est) est.value = 'Disponible';
+  tempCelResguardoFile = null;
+  document.getElementById('cel-resguardo-fn').textContent = 'Sin resguardo subido';
+  document.getElementById('cel-resguardo-ver').style.display = 'none';
   openModal('modal-alta-cel');
 }
 
@@ -9854,6 +9885,9 @@ function editarCel(id){
   set('cel-accesorios', e.accesorios);
   const est = document.getElementById('cel-estatus');
   if (est) est.value = e.estatus || 'Disponible';
+  tempCelResguardoFile = null;
+  document.getElementById('cel-resguardo-fn').textContent = e.resguardo_nombre_archivo || 'Sin resguardo subido';
+  document.getElementById('cel-resguardo-ver').style.display = e.resguardo_storage_path ? '' : 'none';
   openModal('modal-alta-cel');
 }
 
@@ -9875,6 +9909,13 @@ async function guardarCel(){
   if (duplicadoCel){ toast(`El número ${cel_economico} ya existe`, 'error'); return; }
 
   const payload = { cel_economico, modelo, imei, linea_telefonica, accesorios, estatus };
+  if (tempCelResguardoFile){
+    try {
+      payload.resguardo_storage_path = await subirArchivoStorage('equipos', `${cel_economico}/${Date.now()}_${tempCelResguardoFile.name}`, tempCelResguardoFile);
+      payload.resguardo_nombre_archivo = tempCelResguardoFile.name;
+      payload.resguardo_subido_en = new Date().toISOString();
+    } catch(e){ toast('Error subiendo el resguardo: '+e.message,'error'); return; }
+  }
   if (editingCelId){
     const { error } = await sb.from('equipos_moviles').update(payload).eq('id', editingCelId);
     if (error){ toast(error.message,'error'); return; }
@@ -9886,6 +9927,7 @@ async function guardarCel(){
     await audit('equipos', `Alta de equipo <strong>${esc(cel_economico)}</strong> — ${esc(modelo)}`, 'g');
     toast('Equipo registrado', 'success');
   }
+  tempCelResguardoFile = null;
   editingCelId = null;
   closeModal('modal-alta-cel');
   await cargarDatosSupabase();
