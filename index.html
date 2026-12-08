@@ -4508,8 +4508,11 @@ const CAPS = {
   // designen explícitamente — NO es una clasificación automática por geolocalización/distancia,
   // es manual, según quien Marco indique en cada caso. A pedido de Marco (3 dic 2026) tiene PERMISOS REDUCIDOS:
   // no aprueba permisos/vacaciones de su gente (permisos:false, sin la página "permisos") y no ve finanzas/procesos.
+  // 8-dic-2026: tampoco ve la Bandeja de Monitoreo — Marco indica que el Supervisor Regional
+  // no trata directamente con las unidades registradas en Bio-centralis (eso es cosa del
+  // Gerente Operativo/Monitoreo). RLS de monitoreo_hallazgos ya lo refleja (is_bandeja_role()).
   supervisor_regional: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','bandeja','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4972,7 +4975,7 @@ const VISTAS = [
   { role:'administrativo', area:'finanzas',  t:'Administrativo · Control de gastos', d:'Captura facturas y solicitudes; da seguimiento a pagos. Calendario en lectura.' },
   { role:'administrativo', area:'operativa', t:'Administrativo · Operativa', d:'Consulta flota, rutas, documentos, equipos y mantenimiento en solo lectura. Sin acceso a Control de gastos.' },
   { role:'supervisor',     t:'Gerente Operativo',         d:'Sedes, personal de sus sedes, flota, mantenimiento e inventario.' },
-  { role:'supervisor_regional', t:'Supervisor Regional',    d:'Igual que Gerente Operativo, para sedes fuera de la zona metropolitana que Dirección indique. Sin permisos/vacaciones ni finanzas.' },
+  { role:'supervisor_regional', t:'Supervisor Regional',    d:'Igual que Gerente Operativo, para sedes fuera de la zona metropolitana que Dirección indique. Sin permisos/vacaciones, finanzas ni Bandeja de Monitoreo.' },
   { role:'she',            t:'SHE · Seguridad y Ambiente', d:'Reportes de seguridad con semáforo, avisos, alertas de caducidad y solicitudes de gasto.' },
   { role:'monitoreo',      t:'Monitoreo',                 d:'Flota, documentos y equipos. Sin acceso a personal.' },
   { role:'mantenimiento',  t:'Mantenimiento',             d:'Solo solicitudes de mantenimiento aprobadas: avance por etapas e informes de reparación.' },
@@ -12078,7 +12081,9 @@ async function cargarPersonasBandeja(){
   BAND.personas = data || [];
   return BAND.personas;
 }
-function bandOpcionesPersonas(){ return BAND.personas.map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
+// Supervisor Regional queda fuera: ya no ve la Bandeja (8-dic-2026), así que no tiene caso
+// poder asignarle un hallazgo que nunca podrá atender desde la app.
+function bandOpcionesPersonas(){ return BAND.personas.filter(p => p.role !== 'supervisor_regional').map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
 function bandOpcionesGerenteOperativo(){
   return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'gerente').map(p => [p.id, p.nombre]);
 }
