@@ -3559,6 +3559,13 @@ select.form-input option{background:var(--bg2)}
       <input class="form-input" id="cc-nombre" disabled style="margin-bottom:10px">
       <label class="form-lbl">Tipo de cuenta</label>
       <input class="form-input" id="cc-rol" disabled style="margin-bottom:10px">
+      <div id="cc-nivel-wrap" style="display:none">
+        <label class="form-lbl req">Nivel</label>
+        <select class="form-input" id="cc-supervisor-nivel" style="margin-bottom:10px">
+          <option value="gerente">Gerente Operativo</option>
+          <option value="operativo">Supervisor Operativo</option>
+        </select>
+      </div>
       <label class="form-lbl req">Correo de la persona</label>
       <input class="form-input" type="email" id="cc-correo" placeholder="Correo donde recibirá avisos y recuperará su acceso" autocomplete="off" style="margin-bottom:10px">
       <div class="grid2" style="margin-bottom:10px">
@@ -8834,10 +8841,15 @@ function abrirExpedienteColab(id){
 
 /* ── Crear cuenta desde el expediente: Dirección y RH según su alcance; supervisores solo operadores y ayudantes de sus sedes.
    La contraseña nunca la escribe ni la ve nadie: la persona la crea con un código de un solo uso. El servidor vuelve a validar todo. ── */
-const CUENTA_ROL_POR_PUESTO = { 'Operador':'chofer', 'Ayudante general':'chofer', 'Mecánico':'mantenimiento' };
+// 8 dic 2026: se agrega 'Supervisor' → rol 'supervisor'. OJO: solo Dirección puede crear estas
+// cuentas (ver el bloqueo explícito abajo) — antes Marco las daba de alta a mano en Supabase
+// porque el botón "Crear cuenta" nunca aparecía para este puesto. 'Supervisor Regional' se
+// deja fuera a propósito: Marco decide a mano quién lo es, no se deriva del puesto.
+const CUENTA_ROL_POR_PUESTO = { 'Operador':'chofer', 'Ayudante general':'chofer', 'Mecánico':'mantenimiento', 'Supervisor':'supervisor' };
 function rolCuentaPara(c){
   const r = CUENTA_ROL_POR_PUESTO[c.puesto], yo = currentUser && currentUser.role;
   if (!r || !['direccion_ceo', 'rh', 'supervisor', 'supervisor_regional'].includes(yo)) return null;
+  if (r === 'supervisor' && yo !== 'direccion_ceo') return null; // solo Dirección aprueba Gerente Operativo / Supervisor Operativo
   return ((yo === 'supervisor' || yo === 'supervisor_regional') && r !== 'chofer') ? null : r;
 }
 async function renderExpCuenta(c){
@@ -8854,7 +8866,10 @@ function abrirCuentaColab(){
   const norm = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
   const p = c.nombre.trim().split(/\s+/), sug = p.length > 1 ? norm(p[p.length - 1]).charAt(0) + norm(p[0]) : norm(p[0]);
   document.getElementById('cc-nombre').value = c.nombre;
-  document.getElementById('cc-rol').value = rol === 'chofer' ? 'Operativo (campo)' : 'Mantenimiento';
+  document.getElementById('cc-rol').value = rol === 'chofer' ? 'Operativo (campo)' : (rol === 'supervisor' ? 'Supervisor' : 'Mantenimiento');
+  const nivelWrap = document.getElementById('cc-nivel-wrap');
+  nivelWrap.style.display = rol === 'supervisor' ? 'block' : 'none';
+  document.getElementById('cc-supervisor-nivel').value = 'operativo';
   document.getElementById('cc-correo').value = ''; document.getElementById('cc-usuario').value = sug;
   // Si el expediente ya trae CURP/RFC se muestran; el supervisor no puede cambiarlos (lo corrige RH)
   const bloquea = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional';
@@ -8873,8 +8888,9 @@ async function guardarCuentaColab(){
   const curp = document.getElementById('cc-curp').value.trim().toUpperCase(), rfc = document.getElementById('cc-rfc').value.trim().toUpperCase();
   if (!/^[A-Z][AEIOUX][A-Z]{2}\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/.test(curp)) return fail('CURP inválido: revisa que tenga 18 caracteres y el formato correcto');
   if (!/^[A-ZÑ&]{4}\d{6}[A-Z0-9]{3}$/.test(rfc)) return fail('RFC inválido: debe ser de persona física, de 13 caracteres');
+  const supervisor_nivel = rol === 'supervisor' ? fv('cc-supervisor-nivel') : null;
   const { data: { session } } = await sb.auth.getSession();
-  const { data, error } = await sb.functions.invoke('admin-create-user', { body: { usuario, nombre: c.nombre, correo, role: rol, colaborador_id: c.id, curp, rfc }, headers: { Authorization: `Bearer ${session.access_token}` } });
+  const { data, error } = await sb.functions.invoke('admin-create-user', { body: { usuario, nombre: c.nombre, correo, role: rol, colaborador_id: c.id, curp, rfc, supervisor_nivel }, headers: { Authorization: `Bearer ${session.access_token}` } });
   if (error || data?.error) return fail(await errorFuncion(error, data));
   await audit('config', `Cuenta creada para <strong>${esc(c.nombre)}</strong> desde su expediente (${rol})`, 'g');
   closeModal('modal-cuenta-colab'); mostrarCodigoCuenta(c.nombre, data?.codigo, data?.primer_acceso);
