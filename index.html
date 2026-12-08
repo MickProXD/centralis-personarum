@@ -12078,6 +12078,14 @@ function bandFilaHtml(h){
   let acciones = `<div class="dot3-item" onclick="verDetalleHallazgo('${h.id}')">
       <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
     </div>`;
+  // El cálculo es automático (trigger monitoreo_hal_before_ins_clasificar), pero Monitoreo
+  // puede corregirlo a mano si el sistema clasificó mal — sin importar el estatus, incluso
+  // ya cerrado, para que el filtro/reporte quede bien aunque el ajuste llegue tarde.
+  if (can('fleet')){
+    acciones += `<div class="dot3-item" onclick="abrirAjustarClasificacion('${h.id}')">
+      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11l1-3.2L9.3 1.5a1.4 1.4 0 012 2L5 9.8 2 11z"/></svg>Ajustar atención / grado
+    </div>`;
+  }
   if (puedeGestionar && h.estado !== 'cerrado'){
     if (h.origen !== 'mantenimiento' && h.estado === 'nuevo' && !h.responsable_id && can('fleet')){
       acciones += `<div class="dot3-item" onclick="abrirAsignarHallazgo('${h.id}')">
@@ -12116,6 +12124,30 @@ function bandFilaHtml(h){
     <div style="font-size:11px">${plazo ? new Date(plazo).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '—'}</div>
     <div><span class="tag ${h.estado==='cerrado' ? 'g' : (bandVencido(h) ? 'r' : 'a')}">${bandVencido(h) && h.estado!=='cerrado' ? 'Vencido' : esc(BAND_ESTADO_LBL[h.estado]||h.estado)}</span></div>
   </div>`;
+}
+
+function abrirAjustarClasificacion(id){
+  const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
+  const opt = (dict, actual) => Object.keys(dict).map(k => `<option value="${k}" ${k===actual?'selected':''}>${esc(dict[k])}</option>`).join('');
+  const cuerpo = `
+    <div style="font-size:10.5px;color:var(--text3);margin:-4px 0 10px">El sistema ya lo clasificó solo (${esc(BAND_DET_LBL[h.determinante]||'—')} · ${esc(BAND_GRADO_LBL[h.grado_atencion]||'—')}). Cámbialo aquí solo si Monitoreo considera que no quedó bien.</div>
+    <label class="form-lbl">Tipo de atención *</label>
+    <select class="form-input" id="aj-determinante" style="margin-bottom:10px">${opt(BAND_DET_LBL, h.determinante)}</select>
+    <label class="form-lbl">Grado de atención *</label>
+    <select class="form-input" id="aj-grado" style="margin-bottom:10px">${opt(BAND_GRADO_LBL, h.grado_atencion)}</select>
+    ${finArea('Motivo del ajuste (queda en la bitácora)', 'aj-nota', '')}`;
+  finModal('Ajustar clasificación · ' + (h.folio||'—'), cuerpo, () => guardarAjusteClasificacion(id), 'Guardar');
+}
+
+async function guardarAjusteClasificacion(id){
+  const determinante = fv('aj-determinante'), grado_atencion = fv('aj-grado');
+  const nota = fv('aj-nota').trim();
+  const { error } = await sb.from('monitoreo_hallazgos').update({ determinante, grado_atencion }).eq('id', id);
+  if (error) return finErr(error.message);
+  const h = BAND.lista.find(x => String(x.id) === String(id));
+  await audit('monitoreo', `Clasificación ajustada a mano en ${h?.folio||id}: ${BAND_DET_LBL[determinante]} · ${BAND_GRADO_LBL[grado_atencion]}${nota ? ' — '+nota : ''}`, 'b');
+  toast('Clasificación actualizada', 'success');
+  renderBandeja();
 }
 
 async function renderBandeja(){
