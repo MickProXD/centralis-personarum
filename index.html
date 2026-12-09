@@ -1540,6 +1540,7 @@ select.form-input option{background:var(--bg2)}
     <!-- COLABORADORES -->
     <div id="page-personal" class="page fadein">
       <div class="row" style="margin-bottom:14px;flex-wrap:wrap;gap:8px">
+        <input id="search-colab" type="text" placeholder="Buscar por nombre…" oninput="renderColabDebounced()" style="flex:1;max-width:240px;padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:var(--body);font-size:12px;outline:none">
         <select id="filter-puesto" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos los puestos</option><option>Chofer</option><option>Auxiliar</option><option>Supervisor</option><option>Administrativo</option></select>
         <select id="filter-estatus" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos</option><option value="activo">Activos</option><option value="baja">Bajas</option></select>
         <select id="filter-site" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todas las sedes</option></select>
@@ -4804,6 +4805,7 @@ function validarPDFReal(file){
 const MSG_PDF_INVALIDO = 'El archivo no es un PDF auténtico (firma binaria inválida)';
 // Handlers debounced para búsquedas (reemplazan oninput directo en el HTML)
 const renderFlotaDebounced    = debounce(renderFlota, 200);
+const renderColabDebounced    = debounce(renderColab, 200);
 const renderEquiposDebounced  = debounce(renderEquipos, 200);
 const globalSearchDebounced   = debounce(globalSearch, 250);
 
@@ -7130,6 +7132,56 @@ function finArea(l, id, v){ return `<label class="form-lbl">${l}</label><textare
 function finSelect(l, id, opts, sel, vacio){
   return `<label class="form-lbl">${l}</label><select class="form-input" id="${id}" style="margin-bottom:10px">${vacio !== undefined ? `<option value="">${esc(vacio)}</option>` : ''}${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 }
+
+/* ── Buscador tipo autocompletar (9-dic-2026) ── Reemplazo "drop-in" de finSelect() para listas
+   largas (personal, unidades): escribes "Luis..." y filtra en vivo en vez de abrir un <select>
+   plano con decenas de opciones. Mismo contrato que finSelect: document.getElementById(id).value
+   sigue dando el valor elegido (vive en un <input type="hidden">), así que cualquier código que
+   ya lea ese id (onchange, guardarX(), etc.) sigue funcionando sin tocarle nada más.
+   onSelFn (opcional) se llama cuando el usuario elige una opción — reemplaza al patrón
+   .replace('<select ', '<select onchange="...">') que usaban los finSelect de antes. */
+let _fbSeq = 0;
+function finBuscador(l, id, opts, sel, vacio, onSelFn){
+  const selegido = opts.find(([v]) => String(v) === String(sel ?? ''));
+  window['_fbOpts_' + id] = opts;
+  window['_fbOnSel_' + id] = onSelFn || null;
+  return `<label class="form-lbl">${l}</label>
+    <div style="position:relative;margin-bottom:10px">
+      <input class="form-input" id="${id}-q" autocomplete="off" placeholder="${esc(vacio || 'Buscar…')}" value="${esc(selegido ? selegido[1] : '')}"
+        oninput="fbFiltrar('${id}')" onfocus="fbFiltrar('${id}')" onblur="setTimeout(()=>fbCerrar('${id}'),150)">
+      <input type="hidden" id="${id}" value="${esc(sel ?? '')}">
+      <div id="${id}-drop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;max-height:220px;overflow:auto;background:var(--bg1,#fff);border:1px solid var(--border);border-radius:8px;margin-top:2px;box-shadow:0 6px 18px rgba(0,0,0,.18)"></div>
+    </div>`;
+}
+function fbFiltrar(id){
+  const inp = document.getElementById(id + '-q'), drop = document.getElementById(id + '-drop');
+  if (!inp || !drop) return;
+  const q = inp.value.trim().toLowerCase();
+  const opts = window['_fbOpts_' + id] || [];
+  const list = (q ? opts.filter(([, t]) => String(t).toLowerCase().includes(q)) : opts).slice(0, 50);
+  drop.innerHTML = list.length
+    ? list.map(([v, t]) => `<div class="fb-opt" style="padding:7px 10px;font-size:12px;cursor:pointer" onmouseover="this.style.background='var(--bg2,#f4f4f4)'" onmouseout="this.style.background=''" onmousedown="fbElegir('${id}',${JSON.stringify(String(v))})">${esc(t)}</div>`).join('')
+    : `<div style="padding:7px 10px;font-size:12px;color:var(--text3)">Sin resultados</div>`;
+  drop.style.display = '';
+}
+function fbElegir(id, v){
+  const opts = window['_fbOpts_' + id] || [];
+  const found = opts.find(([vv]) => String(vv) === String(v));
+  const hid = document.getElementById(id); if (hid) hid.value = v;
+  const q = document.getElementById(id + '-q'); if (q) q.value = found ? found[1] : '';
+  fbCerrar(id);
+  const fn = window['_fbOnSel_' + id]; if (typeof fn === 'function') fn(v);
+}
+function fbCerrar(id){ const d = document.getElementById(id + '-drop'); if (d) d.style.display = 'none'; }
+// Para fijar el valor de un finBuscador desde código (ej. al cambiar la unidad, precargar su
+// chofer asignado) — sin esto, un .value directo no actualiza el texto visible ni dispara nada.
+function fbTieneOpcion(id, v){ return (window['_fbOpts_' + id] || []).some(([vv]) => String(vv) === String(v)); }
+function fbSet(id, v){
+  const opts = window['_fbOpts_' + id] || [];
+  const found = opts.find(([vv]) => String(vv) === String(v));
+  const hid = document.getElementById(id); if (hid) hid.value = v ?? '';
+  const q = document.getElementById(id + '-q'); if (q) q.value = found ? found[1] : '';
+}
 const finOptProv = () => FIN.d.prov.filter(p => p.activo).map(p => [p.id, p.razon_social]);
 const finOptNave = () => FIN.d.naves.map(n => [n.id, n.nombre]);
 const finOptUni = () => FIN.d.uni.map(u => [u.id, u.bak]);
@@ -7312,7 +7364,7 @@ function finMant(){
 }
 function finNuevoGasto(){
   finModal('Registrar gasto de mantenimiento',
-    finSelect('Unidad', 'fg-uni', finOptUni(), FIN.unidad, 'Sin unidad (gasto de nave)') + finSelect('Nave / sede', 'fg-nave', finOptNave(), '', 'La de la unidad') +
+    finBuscador('Unidad', 'fg-uni', finOptUni(), FIN.unidad, 'Sin unidad (gasto de nave)') + finSelect('Nave / sede', 'fg-nave', finOptNave(), '', 'La de la unidad') +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${finCampo('Fecha *', 'fg-fecha', 'date', finHoy())}${finSelect('Tipo *', 'fg-tipo', [['preventivo','Preventivo'],['correctivo','Correctivo']], 'preventivo')}</div>` +
     finSelect('Categoría *', 'fg-cat', [['refaccion','Refacción'],['diesel','Diésel'],['taller','Taller / servicio externo'],['insumo','Insumo'],['otro','Otro']], 'refaccion') +
     finCampo('Descripción', 'fg-desc', 'text', '') + finCampo('Monto (MXN) *', 'fg-monto', 'number', '', 'min="0.01" step="0.01"') + finSelect('Proveedor', 'fg-prov', finOptProv(), '', 'Sin proveedor') +
@@ -7383,7 +7435,7 @@ function finMovimiento(id, tipo){
     `<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Existencia actual: ${Number(a.existencias)} ${esc(a.unidad_medida)}</div>` +
     finCampo('Cantidad *', 'fm-cant', 'number', '', 'min="0.001" step="0.001"') +
     (tipo === 'entrada' ? finCampo('Costo unitario de esta compra (MXN)', 'fm-costo', 'number', Number(a.costo_unitario), 'min="0" step="0.01"')
-      : finSelect('Se usó en la unidad (opcional)', 'fm-uni', finOptUni(), '', 'Sin unidad') + '<div style="font-size:10px;color:var(--text3);margin:-4px 0 10px">Si eliges una unidad, el consumo se suma a su gasto de mantenimiento al costo actual.</div>') +
+      : finBuscador('Se usó en la unidad (opcional)', 'fm-uni', finOptUni(), '', 'Sin unidad') + '<div style="font-size:10px;color:var(--text3);margin:-4px 0 10px">Si eliges una unidad, el consumo se suma a su gasto de mantenimiento al costo actual.</div>') +
     finCampo('Nota', 'fm-nota', 'text', ''),
     async () => {
       const cant = parseFloat(fv('fm-cant')); if (!(cant > 0)) return finErr('Captura una cantidad mayor a cero');
@@ -7485,7 +7537,7 @@ function finPres(){
 function finNuevoPresupuesto(){
   const hoy = finHoy();
   finModal('Nuevo presupuesto mensual', `<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Elige una nave o una unidad (solo una).</div>` +
-    finSelect('Nave / sede', 'fb-nave', finOptNave(), '', '—') + finSelect('Unidad', 'fb-uni', finOptUni(), '', '—') +
+    finSelect('Nave / sede', 'fb-nave', finOptNave(), '', '—') + finBuscador('Unidad', 'fb-uni', finOptUni(), '', '—') +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${finCampo('Año', 'fb-anio', 'number', hoy.slice(0, 4), 'min="2024" max="2100"')}${finSelect('Mes', 'fb-mes', FIN_MESES.map((m, i) => [String(i + 1), m]), String(+hoy.slice(5, 7)))}</div>` +
     finCampo('Monto tope (MXN) *', 'fb-monto', 'number', '', 'min="0" step="0.01"'),
     async () => {
@@ -8937,11 +8989,14 @@ function renderColab(){
   const fp = (document.getElementById('filter-puesto')||{}).value || '';
   const fe = (document.getElementById('filter-estatus')||{}).value || '';
   const fb = (document.getElementById('filter-site')||{}).value || '';
+  const norm = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const fq = norm((document.getElementById('search-colab')||{}).value || '').trim();
   // Scope real: supervisor solo ve colaboradores de sus propias sedes
   let list = colaboradoresVisibles().filter(c => {
     if (fp && c.puesto !== fp) return false;
     if (fe && c.estatus !== fe) return false;
     if (fb && String(c.siteId) !== fb) return false;
+    if (fq && !norm(c.nombre).includes(fq)) return false;
     return true;
   });
   const body = document.getElementById('colab-body');
@@ -13635,7 +13690,7 @@ function sheEntradaEpp(){
 function sheEntregarEpp(){
   if (!SHE.epp.length){ toast('Primero crea un artículo de EPP', 'info'); return; }
   finModal('Entregar EPP',
-    finSelect('Colaborador', 'en-col', SHE.colabs.map(c => [c.id, c.nombre + (c.puesto ? ' — ' + c.puesto : '')]), '', 'Elige…')
+    finBuscador('Colaborador', 'en-col', SHE.colabs.map(c => [c.id, c.nombre + (c.puesto ? ' — ' + c.puesto : '')]), '', 'Elige…')
     + finSelect('Artículo', 'en-art', SHE.epp.map(a => [a.id, a.nombre + ' (disp. ' + Number(a.existencias) + ')']), '')
     + `<div class="grid2"><div>${finCampo('Cantidad', 'en-can', 'number', '1', 'min="1" step="1"')}</div><div>${finCampo('Talla', 'en-tal', 'text', '', 'maxlength="20"')}</div></div>`
     + `<label class="form-lbl req">Firma de quien recibe</label><canvas id="en-firma" width="600" height="200" style="width:100%;height:130px;border:1px solid var(--border);border-radius:8px;background:#fff;display:block"></canvas>
@@ -14443,7 +14498,7 @@ function mantBitacoraAbrir(unidadId){
   const hoy = hoyLocal(), d = new Date(); d.setDate(d.getDate() - 30);
   finModal('Bitácora de mantenimiento',
     '<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Reúne solicitudes de mantenimiento aprobadas con su avance por etapas, fallas reportadas con su respuesta y evidencia, y lavados entregados.</div>' +
-    finSelect('Unidad', 'bt-uni', MANT.unidades.map(u => [u.id, u.bak]), unidadId || '', 'Toda la flota') +
+    finBuscador('Unidad', 'bt-uni', MANT.unidades.map(u => [u.id, u.bak]), unidadId || '', 'Toda la flota') +
     '<div style="display:flex;gap:8px"><div style="flex:1">' + finCampo('Desde', 'bt-ini', 'date', d.toLocaleDateString('en-CA'), `max="${hoy}"`) + '</div><div style="flex:1">' + finCampo('Hasta', 'bt-fin', 'date', hoy, `max="${hoy}"`) + '</div></div>' +
     finSelect('Formato', 'bt-fmt', [['pdf', 'Para imprimir / PDF (con fotos)'], ['csv', 'Excel / CSV (sin fotos)']], 'pdf'),
     mantBitacoraGenerar, 'Generar');
@@ -14514,7 +14569,7 @@ function lavProgramar(unidadId){
   const lista = MANT.unidades.filter(u => u.chofer_id);
   if (!lista.length){ toast('No hay unidades con chofer asignado', 'error'); return; }
   finModal('Programar lavado',
-    finSelect('Unidad', 'lv-uni', lista.map(u => [u.id, u.bak]), unidadId || lista[0].id) +
+    finBuscador('Unidad', 'lv-uni', lista.map(u => [u.id, u.bak]), unidadId || lista[0].id) +
     finCampo('Fecha', 'lv-fecha', 'date', hoyLocal(), `min="${hoyLocal()}"`) +
     finSelect('Repetir', 'lv-rep', [['1', 'Solo esta fecha'], ['w4', 'Cada semana (4 veces)'], ['q4', 'Cada 15 días (4 veces)']], '1') +
     finArea('Indicaciones (opcional)', 'lv-notas', '') +
@@ -14553,7 +14608,7 @@ async function lavProgramarTolva(){
   if (ea || !(asig || []).length){ toast(ea ? ea.message : 'No hay personas con cuenta a quién asignar', 'error'); return; }
   finModal('Programar lavado de tolva',
     finSelect('Tolva', 'lt-tolva', activas.map(t => [t.id, 'Tolva ' + t.numero + (t.tipo ? ' · ' + t.tipo : '')]), activas[0].id) +
-    finSelect('Quién la lava', 'lt-quien', asig.map(a => [a.colaborador_id, a.nombre + ' · ' + a.puesto]), asig[0].colaborador_id) +
+    finBuscador('Quién la lava', 'lt-quien', asig.map(a => [a.colaborador_id, a.nombre + ' · ' + a.puesto]), asig[0].colaborador_id) +
     finCampo('Fecha', 'lt-fecha', 'date', hoyLocal(), `min="${hoyLocal()}"`) +
     finSelect('Repetir', 'lt-rep', [['1', 'Solo esta fecha'], ['w4', 'Cada semana (4 veces)'], ['q4', 'Cada 15 días (4 veces)']], '1') +
     finArea('Indicaciones (opcional)', 'lt-notas', '') +
@@ -14613,7 +14668,7 @@ function mantSolicitar(){
   const lista = MANT.unidades; if (!lista.length){ toast('No hay unidades disponibles', 'error'); return; }
   const mia = lista.find(u => u.chofer_id && u.chofer_id === currentUser.colaboradorId) || lista[0];
   finModal('Solicitar mantenimiento',
-    finSelect('Tipo', 'ms-tipo', MANT_SOL_TIPOS, 'falla_urgente') + finSelect('Unidad', 'ms-uni', lista.map(u => [u.id, u.bak]), mia.id) + finArea('¿Qué necesita la unidad?', 'ms-det', '') +
+    finSelect('Tipo', 'ms-tipo', MANT_SOL_TIPOS, 'falla_urgente') + finBuscador('Unidad', 'ms-uni', lista.map(u => [u.id, u.bak]), mia.id) + finArea('¿Qué necesita la unidad?', 'ms-det', '') +
     `<label class="form-lbl">Fotos (obligatorias en falla o reparación urgente)</label><input class="form-input" type="file" id="ms-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">`,
     async () => {
       const det = fv('ms-det').trim(); if (det.length < 5) return finErr('Describe lo que necesita la unidad');
@@ -14637,7 +14692,7 @@ function mantNuevo(){
   const grupos = MANT_GRUPOS.map(([t, its]) => `<div style="font-family:var(--head);font-size:11px;font-weight:800;margin:12px 0 6px;color:var(--text2)">${esc(t)}</div>` +
     its.map(([k, n]) => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px"><span>${esc(n)}</span>${sel(k)}</div>`).join('')).join('');
   finModal('Checklist de la unidad',
-    finSelect('Unidad', 'mn-uni', lista.map(u => [u.id, u.bak]), lista[0].id) +
+    finBuscador('Unidad', 'mn-uni', lista.map(u => [u.id, u.bak]), lista[0].id) +
     finCampo('Kilometraje (opcional)', 'mn-odo', 'number', '', 'min="0" inputmode="numeric"') +
     grupos +
     '<div style="height:10px"></div>' + finArea('Observaciones (obligatorio si hay algo en “Atención” o “Falla”)', 'mn-obs', '') +
@@ -14687,7 +14742,7 @@ function mantCierreNuevo(){
   if (!lista.length){ toast('No tienes una unidad asignada. Pide a tu Gerente Operativo que te la asigne.', 'error'); return; }
   const SN = [['si', 'Sí'], ['no', 'No']];
   finModal('Cierre del día',
-    finSelect('Unidad', 'cd-uni', lista.map(u => [u.id, u.bak]), lista[0].id) +
+    finBuscador('Unidad', 'cd-uni', lista.map(u => [u.id, u.bak]), lista[0].id) +
     finCampo('Kilometraje final (opcional)', 'cd-odo', 'number', '', 'min="0" inputmode="numeric"') +
     finSelect('Combustible al cierre', 'cd-comb', [['lleno', 'Lleno'], ['medio', 'Medio'], ['bajo', 'Bajo']], 'medio') +
     finSelect('¿La unidad quedó limpia?', 'cd-limpia', SN, 'si') +
@@ -15108,7 +15163,7 @@ function solicitarBajaRH(colabId){
   const lista = (DB.colaboradores || []).filter(c => c.estatus === 'activo' && String(c.id) !== String(currentUser.colaboradorId || ''));
   if (!lista.length){ toast('No hay colaboradores activos en tus sedes', 'error'); return; }
   finModal('Solicitar baja a RH',
-    finSelect('Colaborador', 'sb-col', lista.map(c => [String(c.id), c.nombre]), colabId ? String(colabId) : String(lista[0].id)) +
+    finBuscador('Colaborador', 'sb-col', lista.map(c => [String(c.id), c.nombre]), colabId ? String(colabId) : String(lista[0].id)) +
     finSelect('Motivo', 'sb-mot', ['Renuncia voluntaria', 'Término relación laboral', 'Fin de contrato', 'Abandono de trabajo', 'Otro'].map(x => [x, x]), 'Renuncia voluntaria') +
     finCampo('Fecha efectiva propuesta', 'sb-fecha', 'date', hoyLocal()) +
     finArea('Detalle para RH', 'sb-det', '') +
@@ -16636,8 +16691,8 @@ async function rtReasignar(i){
   const alcance = [['dia', 'Solo este día (' + RT.fecha + ')']].concat(rutaId ? [['ruta', 'Desde hoy en adelante (cambia la ruta fija)']] : []);
   finModal('Cambiar chofer / unidad — ' + g.ruta,
     `<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Aplica a los ${prog.length} servicios programados de esta ruta. Los que ya están en sitio o completados no se tocan.</div>` +
-    finSelect('Unidad', 'rr-uni', uni.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), f0.unidad_id || '', 'Sin unidad') +
-    finSelect('Titular', 'rr-op', ops.map(x => [x.id, x.nombre]), f0.operador_id || porNombre(ops, f0.operador_nombre), 'Sin titular') +
+    finBuscador('Unidad', 'rr-uni', uni.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), f0.unidad_id || '', 'Sin unidad') +
+    finBuscador('Titular', 'rr-op', ops.map(x => [x.id, x.nombre]), f0.operador_id || porNombre(ops, f0.operador_nombre), 'Sin titular') +
     finSelect('Ayudante 1', 'rr-a1', ays.map(x => [x.id, x.nombre]), porNombre(ays, f0.ayudante1), 'Sin ayudante') +
     finSelect('Ayudante 2', 'rr-a2', ays.map(x => [x.id, x.nombre]), porNombre(ays, f0.ayudante2), 'Sin ayudante') +
     finSelect('¿Hasta cuándo aplica?', 'rr-alc', alcance, 'dia'),
@@ -16800,8 +16855,8 @@ async function abrirAsignarHooklift(){
     finSelect('Punto de recolección (7 a 30 m³)', 'hk-punto', HK.puntos.map(p => [p.id, p.nombre + ' — ' + p.m3 + ' m³']), '', 'Elige un punto…').replace('<select ', '<select onchange="hkPuntoCambio()" ') +
     `<div id="hk-dir" style="font-size:11px;color:var(--text3);margin:-6px 0 10px"></div>` +
     finCampo('Fecha', 'hk-fecha', 'date', hoyLocal(), '') +
-    finSelect('Unidad Hooklift', 'hk-unidad', HK.unidades.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), '', 'Elige una unidad…').replace('<select ', '<select onchange="hkUnidadCambio()" ') +
-    finSelect('Operador', 'hk-operador', ops, '', 'Sin operador') +
+    finBuscador('Unidad Hooklift', 'hk-unidad', HK.unidades.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), '', 'Elige una unidad…', hkUnidadCambio) +
+    finBuscador('Operador', 'hk-operador', ops, '', 'Sin operador') +
     finArea('Notas (opcional)', 'hk-notas', '');
   finModal('Asignar Hooklift', cuerpo, hkGuardar, 'Asignar');
   hkPuntoCambio();
@@ -16812,8 +16867,7 @@ function hkPuntoCambio(){
 }
 function hkUnidadCambio(){
   const u = HK.unidades.find(x => x.id === document.getElementById('hk-unidad')?.value);
-  const sel = document.getElementById('hk-operador');
-  if (u && u.chofer_id && sel && [...sel.options].some(o => o.value === u.chofer_id)) sel.value = u.chofer_id;
+  if (u && u.chofer_id && fbTieneOpcion('hk-operador', u.chofer_id)) fbSet('hk-operador', u.chofer_id);
 }
 async function hkGuardar(){
   const puntoId = document.getElementById('hk-punto').value, fecha = document.getElementById('hk-fecha').value;
@@ -16862,8 +16916,8 @@ async function abrirCrearRuta(){
     finSelect('Ruta', 'rc-base', [['nueva', '＋ Ruta nueva (desde cero)'], ...RC.rutas.map(r => [r.id, r.nombre])], '', 'Elige una ruta precargada…').replace('<select ', '<select onchange="rcCambiarBase()" ') +
     finCampo('Fecha', 'rc-fecha', 'date', hoyLocal(), 'onchange="rcActualizarDia();rcHintPerfil()"') +
     finCampo('Nombre de la ruta', 'rc-nombre', 'text', '', 'maxlength="120" placeholder="Ej. RUTA 11 (BAK-30)"') +
-    finSelect('Unidad', 'rc-unidad', RC.unidades.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), '', 'Sin unidad') +
-    finSelect('Titular', 'rc-titular', ops, '', 'Sin titular').replace('<select ', '<select onchange="rcHintPerfil()" ') + '<div id="rc-hint" style="font-size:11px;color:var(--text3);margin:-4px 0 10px"></div>' +
+    finBuscador('Unidad', 'rc-unidad', RC.unidades.map(u => [u.id, u.bak + (u.estatus && u.estatus !== 'activo' ? ' (' + u.estatus + ')' : '')]), '', 'Sin unidad') +
+    finBuscador('Titular', 'rc-titular', ops, '', 'Sin titular', rcHintPerfil) + '<div id="rc-hint" style="font-size:11px;color:var(--text3);margin:-4px 0 10px"></div>' +
     `<label class="form-lbl">Ayudante(s)</label><div style="display:flex;gap:8px"><input class="form-input" id="rc-ay1" list="rc-ay-list" maxlength="80" placeholder="Ayudante 1" style="margin-bottom:10px"><input class="form-input" id="rc-ay2" list="rc-ay-list" maxlength="80" placeholder="Ayudante 2" style="margin-bottom:10px"></div><datalist id="rc-ay-list">${ays.map(a => `<option value="${esc(a.nombre)}">`).join('')}</datalist>` +
     `<label class="form-lbl">Clientes de la ruta</label><div id="rc-clientes" style="border:1px solid var(--border);border-radius:8px;max-height:230px;overflow:auto;margin-bottom:8px"></div>` +
     `<div style="display:flex;gap:8px;margin-bottom:6px"><input class="form-input" id="rc-add-cli" list="rc-sitios-dl" autocomplete="off" placeholder="Buscar cliente o sitio (ej. Mercado Libre, CEDIS…)" style="margin-bottom:0;flex:1"><datalist id="rc-sitios-dl">${rcOpcionesSitios().map(o => `<option value="${esc(o.etiqueta)}"></option>`).join('')}</datalist><button class="btn sm" type="button" onclick="rcAgregarExistente()">Agregar</button></div>` +
@@ -16877,9 +16931,9 @@ async function rcCambiarBase(){
   if (!v || v === 'nueva'){ RC.items = []; nom.value = ''; nom.readOnly = false; rcPintarItems(); return; }
   const r = RC.rutas.find(x => x.id === v); if (!r) return;
   nom.value = r.nombre; nom.readOnly = true;
-  document.getElementById('rc-unidad').value = r.unidad_id || '';
+  fbSet('rc-unidad', r.unidad_id || '');
   const tit = r.operador_id || (RC.personal.find(p => p.nombre.trim().toLowerCase() === (r.operador_nombre || '').trim().toLowerCase())?.id) || '';
-  document.getElementById('rc-titular').value = tit;
+  fbSet('rc-titular', tit);
   const { data } = await sb.from('ruta_clientes').select('*').eq('ruta_id', v).order('orden');
   RC.items = (data || []).map(c => ({ sel:false, nombre:c.nombre, direccion:c.direccion || '', horario:c.horario || '', m3:c.m3, codigo:c.codigo || '', cliente_id:c.cliente_id || null, dias:c.dias || {} }));
   rcActualizarDia();
