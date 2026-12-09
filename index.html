@@ -11180,6 +11180,7 @@ async function renderCalendario(){
     if ((lv || []).some(l => l.unidad_id) || (pv || []).length){ const { data: un } = await sb.from('unidades').select('id,bak,estatus'); (un || []).forEach(u => { _calUniMap[u.id] = u.bak; _calUniEstatus[u.id] = u.estatus; }); }
   } catch(e){}
   Object.keys(_calPrevMes).forEach(d => { _calPrevMes[d] = _calPrevMes[d].filter(p => _calUniEstatus[p.unidad_id] !== 'baja'); if (!_calPrevMes[d].length) delete _calPrevMes[d]; });
+  await calCargarExtras(desde, hasta);
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   let html = '<div class="cal-grid">';
   ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
@@ -11203,6 +11204,13 @@ async function renderCalendario(){
       ${evs.length ? `<div class="cal-events">${evs.length} doc${evs.length>1?'s':''}</div>` : ''}
       ${(_calLavMes[d] || []).length ? `<div class="cal-events" style="color:${calLavColor(_calLavMes[d])}">🚿 ${_calLavMes[d].length} lavado${_calLavMes[d].length>1?'s':''}</div>` : ''}
       ${(_calPrevMes[d] || []).length ? `<div class="cal-events" style="color:${calPrevColor(_calPrevMes[d])}">🔧 ${_calPrevMes[d].length} preventivo${_calPrevMes[d].length>1?'s':''}</div>` : ''}
+      ${(_calOficialMes[d] || []).length ? `<div class="cal-events" style="color:#8a5fd6">📅 ${(_calOficialMes[d]||[]).map(o=>o.nombre).join(', ')}</div>` : ''}
+      ${(_calContratosMes[d] || []).length ? `<div class="cal-events" style="color:${calExtraColor(fecha)}">📄 ${_calContratosMes[d].length} contrato${_calContratosMes[d].length>1?'s':''}</div>` : ''}
+      ${(_calVacMes[d] || []).length ? `<div class="cal-events" style="color:#3b82f6">🏖️ ${_calVacMes[d].length} vacacion${_calVacMes[d].length>1?'es':''}</div>` : ''}
+      ${(_calPermisosMes[d] || []).length ? `<div class="cal-events" style="color:${calExtraColor(fecha)}">⚖️ ${_calPermisosMes[d].length} permiso${_calPermisosMes[d].length>1?'s':''}</div>` : ''}
+      ${(_calSheMes[d] || []).length ? `<div class="cal-events" style="color:${calExtraColor(fecha)}">🦺 ${_calSheMes[d].length} SHE</div>` : ''}
+      ${(_calFinMes[d] || []).length ? `<div class="cal-events" style="color:${calExtraColor(fecha)}">💰 ${_calFinMes[d].length} factura${_calFinMes[d].length>1?'s':''}</div>` : ''}
+      ${(_calMonMes[d] || []).length ? `<div class="cal-events" style="color:#d64545">🚩 ${_calMonMes[d].length} hallazgo${_calMonMes[d].length>1?'s':''}</div>` : ''}
     </div>`;
   }
   html += '</div>';
@@ -11213,6 +11221,97 @@ async function renderCalendario(){
 
 /* ── Lavados en el calendario (unidades y tolvas) ── */
 let _calLavMes = {}, _calUniMap = {}, _calPrevMes = {}, _calUniEstatus = {};
+
+/* ── Sincronización general del calendario (9-dic-2026, a pedido de Marco):
+   "Absolutamente todo lo que tenga una fecha" se refleja aquí, cada quien ve
+   lo de su área (misma regla de acceso que ya rige cada módulo — RLS lo
+   protege aunque la consulta se intente de más), y Dirección ve todo. Se
+   excluyen marcas de tiempo internas (created_at, horas de entrada, logs,
+   etc.) que no son una fecha programada/por vencer, solo las que de verdad
+   son un vencimiento o evento. ── */
+let _calContratosMes = {}, _calVacMes = {}, _calSheMes = {}, _calFinMes = {}, _calMonMes = {}, _calPermisosMes = {}, _calOficialMes = {};
+async function calCargarExtras(desde, hasta){
+  _calContratosMes = {}; _calVacMes = {}; _calSheMes = {}; _calFinMes = {}; _calMonMes = {}; _calPermisosMes = {}; _calOficialMes = {};
+  const add = (mapa, fechaISO, item) => { if (!fechaISO) return; const dd = parseInt(fechaISO.split('-')[2], 10); (mapa[dd] = mapa[dd] || []).push(item); };
+  const nombreColab = id => (DB.colaboradores.find(c => String(c.id) === String(id)) || {}).nombre || '—';
+
+  // Días oficiales (feriados / no laborables) — visibles para todos.
+  try {
+    const { data } = await sb.from('dias_oficiales').select('fecha,nombre,tipo').gte('fecha', desde).lte('fecha', hasta);
+    (data || []).forEach(o => add(_calOficialMes, o.fecha, o));
+  } catch(e){}
+
+  // RH: contratos por terminar y vacaciones tomadas — RH/Dirección ven todo; cada quien ve lo propio.
+  if (['rh','direccion_ceo','supervisor','supervisor_regional'].includes(currentUser.role)){
+    try {
+      const { data } = await sb.from('contratos').select('colaborador_id,fecha_termino,vigente').eq('vigente', true).gte('fecha_termino', desde).lte('fecha_termino', hasta);
+      (data || []).forEach(c => add(_calContratosMes, c.fecha_termino, c));
+    } catch(e){}
+  }
+  try {
+    const { data } = await sb.from('vacaciones_tomadas').select('colaborador_id,desde,hasta').gte('desde', desde).lte('desde', hasta);
+    (data || []).forEach(v => add(_calVacMes, v.desde, v));
+  } catch(e){}
+
+  // Permisos legales/operativos de la empresa (SIREM y similares) — exclusivo de Dirección.
+  if (currentUser.role === 'direccion_ceo'){
+    try {
+      const { data } = await sb.from('permisos').select('tipo,descripcion,vigencia').gte('vigencia', desde).lte('vigencia', hasta);
+      (data || []).forEach(p => add(_calPermisosMes, p.vigencia, p));
+    } catch(e){}
+  }
+
+  // SHE: vigencias, capacitaciones (y su vencimiento DC-3 por persona) e investigaciones con fecha compromiso.
+  if (['she','direccion_ceo','rh','supervisor','supervisor_regional'].includes(currentUser.role)){
+    try {
+      const [vig, cap, casi, inv] = await Promise.all([
+        sb.from('she_vigencias').select('concepto,fecha_vence').gte('fecha_vence', desde).lte('fecha_vence', hasta),
+        sb.from('she_capacitaciones').select('tema,fecha').gte('fecha', desde).lte('fecha', hasta),
+        sb.from('she_capacitacion_asistentes').select('colaborador_id,vence').gte('vence', desde).lte('vence', hasta),
+        sb.from('she_investigaciones').select('reporte_id,responsable,fecha_compromiso').gte('fecha_compromiso', desde).lte('fecha_compromiso', hasta)
+      ]);
+      (vig.data || []).forEach(v => add(_calSheMes, v.fecha_vence, { t:'vigencia', texto:`Vence: ${v.concepto}` }));
+      (cap.data || []).forEach(c => add(_calSheMes, c.fecha, { t:'capacitacion', texto:`Capacitación: ${c.tema}` }));
+      (casi.data || []).forEach(a => add(_calSheMes, a.vence, { t:'dc3', texto:`Vence DC-3: ${nombreColab(a.colaborador_id)}` }));
+      (inv.data || []).forEach(i => add(_calSheMes, i.fecha_compromiso, { t:'investigacion', texto:`Compromiso de investigación (${i.responsable || 'sin responsable'})` }));
+    } catch(e){}
+  }
+
+  // Finanzas: facturas por vencer / pago programado — Gerencia Administrativa, administrativo de finanzas y Dirección.
+  // Se excluyen las ya pagadas o rechazadas: esas ya no son una fecha pendiente.
+  if (['administracion','direccion_ceo','administrativo'].includes(currentUser.role)){
+    const noCuenta = ['pagado','rechazado','rechazada'];
+    try {
+      const { data } = await sb.from('fin_facturas').select('folio,concepto,monto,fecha_vencimiento,fecha_programada,estatus').gte('fecha_vencimiento', desde).lte('fecha_vencimiento', hasta);
+      (data || []).filter(f => !noCuenta.includes(f.estatus)).forEach(f => add(_calFinMes, f.fecha_vencimiento, f));
+      const { data: prog } = await sb.from('fin_facturas').select('folio,concepto,monto,fecha_programada,estatus').not('fecha_programada','is',null).gte('fecha_programada', desde).lte('fecha_programada', hasta);
+      (prog || []).filter(f => !noCuenta.includes(f.estatus)).forEach(f => add(_calFinMes, f.fecha_programada, f));
+    } catch(e){}
+  }
+
+  // Monitoreo: plazos pendientes de hallazgos abiertos de la Bandeja.
+  const esBandeja = ['supervisor','direccion_ceo','monitoreo'].includes(currentUser.role) || (currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa');
+  if (esBandeja){
+    try {
+      const { data } = await sb.from('monitoreo_hallazgos').select('folio,titulo,estado,origen,atendido_en,responsable_id,fecha_limite_asignacion,fecha_limite_atencion,fecha_limite_resolucion,fecha_limite_cierre').neq('estado','cerrado');
+      (data || []).forEach(h => { const plazo = bandPlazoVigente(h); if (!plazo) return; const f = plazo.slice(0,10); if (f >= desde && f <= hasta) add(_calMonMes, f, h); });
+    } catch(e){}
+  }
+}
+function calExtraColor(fecha){
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const dias = Math.round((fecha - hoy) / 86400000);
+  if (dias < 0) return '#d64545';
+  if (dias <= 7) return '#e0a100';
+  return '#3b82f6';
+}
+function calNombreColab(id){ return (DB.colaboradores.find(c => String(c.id) === String(id)) || {}).nombre || '—'; }
+function calExtraDetalle(titulo, arr, filas){
+  if (!arr || !arr.length) return '';
+  return `<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><div style="font-family:var(--head);font-weight:800;font-size:12px;margin-bottom:6px">${esc(titulo)}</div>` +
+    arr.map(filas).join('') + '</div>';
+}
+
 function calLavColor(arr){
   if (arr.some(l => l.estado === 'incumplido')) return '#d64545';
   if (arr.some(l => l.revision_estado === 'por_revisar')) return '#e0a100';
@@ -11263,8 +11362,16 @@ function abrirDiaCalendario(fechaISO, etiqueta){
         ${(n.creado_por===currentUser.userId || currentUser.role==='rh' || currentUser.role==='direccion_ceo') ? `<button class="btn sm danger" onclick="eliminarNotaCalendario('${n.id}')">🗑</button>` : ''}
       </div>`).join('')
     : '<div class="empty" style="padding:14px"><div class="empty-sub">Sin notas este día</div></div>';
-  cont.innerHTML += calPreventivosDia(parseInt(fechaISO.split('-')[2], 10));
-  cont.innerHTML += calLavadosDia(parseInt(fechaISO.split('-')[2], 10));
+  const diaNum = parseInt(fechaISO.split('-')[2], 10);
+  cont.innerHTML += calPreventivosDia(diaNum);
+  cont.innerHTML += calLavadosDia(diaNum);
+  cont.innerHTML += calExtraDetalle('Días oficiales', _calOficialMes[diaNum], o => `<div class="doc-row"><div style="flex:1"><div class="doc-name">${esc(o.nombre)}</div><div class="doc-meta">${esc(o.tipo||'')}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('Contratos por terminar', _calContratosMes[diaNum], c => `<div class="doc-row" style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('personal',null)"><div style="flex:1"><div class="doc-name">${esc(calNombreColab(c.colaborador_id))}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('Vacaciones', _calVacMes[diaNum], v => `<div class="doc-row"><div style="flex:1"><div class="doc-name">${esc(calNombreColab(v.colaborador_id))}</div><div class="doc-meta">Hasta: ${esc(v.hasta||'—')}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('Permisos legales / operativos', _calPermisosMes[diaNum], p => `<div class="doc-row" style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('permisos',null);permisoTab('legales',null)"><div style="flex:1"><div class="doc-name">${esc(p.tipo||'Permiso')}</div><div class="doc-meta">${esc(p.descripcion||'')}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('SHE', _calSheMes[diaNum], s => `<div class="doc-row" style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('seguridad',null)"><div style="flex:1"><div class="doc-name">${esc(s.texto)}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('Finanzas', _calFinMes[diaNum], f => `<div class="doc-row" style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('finanzas',null)"><div style="flex:1"><div class="doc-name">${esc(f.concepto||f.folio||'Factura')}</div><div class="doc-meta">${f.monto!=null?'$'+Number(f.monto).toLocaleString('es-MX'):''}</div></div></div>`);
+  cont.innerHTML += calExtraDetalle('Hallazgos de Monitoreo', _calMonMes[diaNum], h => `<div class="doc-row" style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('bandeja',null)"><div style="flex:1"><div class="doc-name">${esc(h.titulo||h.folio||'Hallazgo')}</div></div></div>`);
 
   const puedeAgregar = ['direccion_ceo','rh','administracion'].includes(currentUser.role);
   document.getElementById('caldia-nueva-wrap').style.display = puedeAgregar ? 'block' : 'none';
