@@ -711,6 +711,16 @@ select.form-input option{background:var(--bg2)}
 .cal-cell.empty{background:transparent}
 .cal-event{font-size:8px;font-weight:800;padding:1px 3px;border-radius:3px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-nota-dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--purple)}
+/* Avisos del calendario — tarjeta "nuevo aviso" + picker de tipo (9-dic-2026) */
+.caldia-nueva-card{border-top:1px solid var(--border);margin-top:4px;padding:14px;background:var(--surface);border-radius:var(--r);border:1px solid var(--border)}
+.caldia-nueva-hdr{font-family:var(--head);font-size:12.5px;font-weight:800;color:var(--text);margin-bottom:10px}
+.caldia-tipo-picker{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.caldia-tipo-pill{display:flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;border:1.5px solid var(--border2);background:var(--bg2);font-family:var(--head);font-size:11px;font-weight:700;color:var(--text2);cursor:pointer;transition:all .12s}
+.caldia-tipo-pill:hover{border-color:var(--tipo-c, var(--green))}
+.caldia-tipo-pill.activo{border-color:var(--tipo-c, var(--green));background:color-mix(in srgb, var(--tipo-c, var(--green)) 14%, transparent);color:var(--tipo-c, var(--green))}
+.caldia-area-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px 10px;padding:9px 10px;background:var(--bg2);border-radius:8px;border:1px solid var(--border)}
+.caldia-nota-item{display:flex;gap:10px;padding:10px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--tipo-c, var(--purple));margin-bottom:8px}
+.caldia-nota-ico{font-size:15px;line-height:1;flex-shrink:0}
 /* Mini-calendario del dashboard (9-dic-2026): mismo componente del Calendario, en el panel donde antes vivía "Actividad de hoy" */
 .cal-grid-mini{padding:12px;gap:5px}
 .cal-grid-mini .cal-cell{padding:5px;font-size:11px;border-radius:6px}
@@ -2585,12 +2595,19 @@ select.form-input option{background:var(--bg2)}
     </div>
     <div class="modal-body">
       <div id="caldia-notas-list" style="margin-bottom:14px"></div>
-      <div id="caldia-nueva-wrap" style="display:none;border-top:1px solid var(--border);padding-top:12px">
-        <label class="form-lbl req">Título</label>
-        <input class="form-input" id="caldia-nota-titulo" style="margin-bottom:8px">
-        <label class="form-lbl">Descripción</label>
-        <textarea class="form-input" id="caldia-nota-desc" rows="2" style="margin-bottom:8px"></textarea>
-        <button class="btn primary sm" onclick="guardarNotaCalendario()">+ Agregar nota</button>
+      <div id="caldia-nueva-wrap" style="display:none">
+        <div class="caldia-nueva-card">
+          <div class="caldia-nueva-hdr">✏️ Nuevo aviso</div>
+          <label class="form-lbl">Tipo de aviso</label>
+          <div id="caldia-tipo-picker" class="caldia-tipo-picker"></div>
+          <label class="form-lbl req">Título</label>
+          <input class="form-input" id="caldia-nota-titulo" style="margin-bottom:10px" placeholder="¿De qué se trata?">
+          <label class="form-lbl">Descripción</label>
+          <textarea class="form-input" id="caldia-nota-desc" rows="2" style="margin-bottom:10px" placeholder="Detalles opcionales..."></textarea>
+          <label class="form-lbl">Dirigido a <span style="font-weight:400;color:var(--text3)">(déjalo vacío para que lo vea todo el equipo)</span></label>
+          <div id="caldia-dirigido-a" class="caldia-area-grid"></div>
+          <button class="btn primary sm" style="margin-top:12px" onclick="guardarNotaCalendario()">+ Agregar aviso</button>
+        </div>
       </div>
     </div>
   </div>
@@ -11204,7 +11221,7 @@ function calCeldaHTML(d, mes, anio, eventos, hoy){
   }
   return `<div class="cal-cell ${isHoy?'hoy':''} ${nivel}" onclick="abrirDiaCalendario('${fmtDate(fecha)}','${d} de ${CAL_MESES[mes]}')">
       <div class="cal-num">${d}</div>
-      ${notas.length ? '<div class="cal-nota-dot" title="'+notas.length+' nota(s)"></div>' : ''}
+      ${notas.length ? `<div class="cal-nota-dot" style="background:${(CAL_TIPOS[notas[0].tipo]||CAL_TIPOS.aviso).color}" title="${notas.length} nota(s)"></div>` : ''}
       ${evs.length ? `<div class="cal-events">${evs.length} doc${evs.length>1?'s':''}</div>` : ''}
       ${(_calLavMes[d] || []).length ? `<div class="cal-events" style="color:${calLavColor(_calLavMes[d])}">🚿 ${_calLavMes[d].length} lavado${_calLavMes[d].length>1?'s':''}</div>` : ''}
       ${(_calPrevMes[d] || []).length ? `<div class="cal-events" style="color:${calPrevColor(_calPrevMes[d])}">🔧 ${_calPrevMes[d].length} preventivo${_calPrevMes[d].length>1?'s':''}</div>` : ''}
@@ -11365,8 +11382,36 @@ function calLavadosDia(d){
     (puedeIr && arr.some(l => l.revision_estado === 'por_revisar') ? `<button class="btn sm primary" style="margin-top:8px" onclick="closeModal('modal-dia-calendario');nav('mantenimiento',null)">Ir a dar check</button>` : '') + '</div>';
 }
 
-/* ── Notas de calendario — Dirección, RH y Administración agregan ── */
+/* ── Notas de calendario — Dirección, RH y Administración agregan ──
+   Clasificación por tipo (visual, 9-dic-2026) y por área "dirigido a" (mismo método que
+   Procesos: si se deja vacío el aviso es general y lo ve todo el equipo; si se eligen áreas,
+   solo esas áreas y Dirección/RH lo ven — lo filtra el RLS de calendario_notas). ── */
 let _calDiaActivo = null;
+let _calTipoSel = 'aviso';
+const CAL_TIPOS = {
+  aviso:        { ico:'📢', lbl:'Aviso general', color:'var(--blue)' },
+  recordatorio: { ico:'📌', lbl:'Recordatorio',  color:'var(--purple)' },
+  urgente:      { ico:'⚠️', lbl:'Urgente',       color:'var(--red)' },
+  evento:       { ico:'🎉', lbl:'Evento',        color:'var(--green)' }
+};
+function calPintarTipoPicker(tipoActual){
+  _calTipoSel = tipoActual || 'aviso';
+  const box = document.getElementById('caldia-tipo-picker'); if (!box) return;
+  box.innerHTML = Object.keys(CAL_TIPOS).map(k => {
+    const t = CAL_TIPOS[k];
+    return `<div class="caldia-tipo-pill${k===_calTipoSel?' activo':''}" style="--tipo-c:${t.color}" onclick="calElegirTipo('${k}')">${t.ico} ${esc(t.lbl)}</div>`;
+  }).join('');
+}
+function calElegirTipo(k){ calPintarTipoPicker(k); }
+function calPintarDirigidoANota(dirigidoAActual){
+  const box = document.getElementById('caldia-dirigido-a'); if (!box) return;
+  const dirigidoA = dirigidoAActual || [];
+  box.innerHTML = Object.keys(AREA_PROCESO_LABEL).map(a => `
+    <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text2);font-weight:600">
+      <input type="checkbox" value="${a}" ${dirigidoA.includes(a) ? 'checked' : ''}> ${esc(AREA_PROCESO_LABEL[a])}
+    </label>`).join('');
+}
+function calLeerDirigidoANota(){ return [...document.querySelectorAll('#caldia-dirigido-a input:checked')].map(i => i.value); }
 
 function abrirDiaCalendario(fechaISO, etiqueta){
   _calDiaActivo = fechaISO;
@@ -11374,14 +11419,16 @@ function abrirDiaCalendario(fechaISO, etiqueta){
   const notas = (_calNotasMes[parseInt(fechaISO.split('-')[2],10)] || []).filter(n => n.fecha === fechaISO);
   const cont = document.getElementById('caldia-notas-list');
   cont.innerHTML = notas.length
-    ? notas.map(n => `<div class="doc-row">
+    ? notas.map(n => { const t = CAL_TIPOS[n.tipo] || CAL_TIPOS.aviso; return `<div class="caldia-nota-item" style="--tipo-c:${t.color}">
+        <div class="caldia-nota-ico">${t.ico}</div>
         <div style="flex:1">
           <div class="doc-name">${esc(n.titulo)}</div>
           ${n.descripcion ? `<div class="doc-meta">${esc(n.descripcion)}</div>` : ''}
-          <div class="doc-meta" style="color:var(--text3)">Por ${esc(n.creado_por_nombre||'—')}</div>
+          ${n.dirigido_a && n.dirigido_a.length ? `<div style="margin-top:4px">${n.dirigido_a.map(a=>`<span class="tag b" style="font-size:9px;margin-right:4px">${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
+          <div class="doc-meta" style="color:var(--text3);margin-top:2px">Por ${esc(n.creado_por_nombre||'—')}</div>
         </div>
         ${(n.creado_por===currentUser.userId || currentUser.role==='rh' || currentUser.role==='direccion_ceo') ? `<button class="btn sm danger" onclick="eliminarNotaCalendario('${n.id}')">🗑</button>` : ''}
-      </div>`).join('')
+      </div>`; }).join('')
     : '<div class="empty" style="padding:14px"><div class="empty-sub">Sin notas este día</div></div>';
   const diaNum = parseInt(fechaISO.split('-')[2], 10);
   cont.innerHTML += calPreventivosDia(diaNum);
@@ -11398,6 +11445,7 @@ function abrirDiaCalendario(fechaISO, etiqueta){
   document.getElementById('caldia-nueva-wrap').style.display = puedeAgregar ? 'block' : 'none';
   document.getElementById('caldia-nota-titulo').value = '';
   document.getElementById('caldia-nota-desc').value = '';
+  if (puedeAgregar){ calPintarTipoPicker('aviso'); calPintarDirigidoANota([]); }
   openModal('modal-dia-calendario');
 }
 
@@ -11405,8 +11453,9 @@ async function guardarNotaCalendario(){
   const titulo = document.getElementById('caldia-nota-titulo').value.trim();
   if (!titulo){ toast('El título es obligatorio','error'); return; }
   const descripcion = document.getElementById('caldia-nota-desc').value.trim();
+  const dirigidoA = calLeerDirigidoANota();
   const { error } = await sb.from('calendario_notas').insert({
-    fecha: _calDiaActivo, titulo, descripcion, creado_por: currentUser.userId, creado_por_nombre: currentUser.name
+    fecha: _calDiaActivo, titulo, descripcion, tipo: _calTipoSel, dirigido_a: dirigidoA, creado_por: currentUser.userId, creado_por_nombre: currentUser.name
   });
   if (error){ toast(error.message,'error'); return; }
   await audit('config', `Nota de calendario agregada: <strong>${esc(titulo)}</strong>`, 'b');
