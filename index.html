@@ -4687,6 +4687,13 @@ async function urlFirmadaStorage(bucket, path, segundos = 60){
   return data.signedUrl;
 }
 
+/* Convierte una fila cruda de la tabla asistencias al objeto que usa DB.asistencias.
+   Centralizado aquí para que cargarDatosSupabase (carga inicial) y renderAsistencias
+   (refresco de la semana visible, 9-dic-2026) armen el mismo objeto siempre. */
+function mapAsistenciaRow(a){
+  return { tipo:a.tipo, capturadoPor:a.capturado_por, ts:a.created_at, horaEntrada:a.hora_entrada, horaSalida:a.hora_salida, estado:a.estado_puntualidad, minRetraso:a.minutos_retraso, origen:a.origen, nota:a.nota };
+}
+
 /* ── Carga real: reemplaza el localStorage por consultas a Supabase ──
    RLS ya filtró lo que el rol puede ver — esta caché local solo evita
    pedir todo de nuevo en cada render. ── */
@@ -4714,9 +4721,7 @@ async function cargarDatosSupabase(){
   DB.unidades = (uniR.data||[]).map(mapUnidadRow);
   DB.equipos_moviles = (celR.data||[]).map(e=>({...e, id:String(e.id)}));
   DB.asistencias = {};
-  (asisR.data||[]).forEach(a=>{
-    DB.asistencias[`${a.fecha}-${a.colaborador_id}`] = { tipo:a.tipo, capturadoPor:a.capturado_por, ts:a.created_at, horaEntrada:a.hora_entrada, horaSalida:a.hora_salida, estado:a.estado_puntualidad, minRetraso:a.minutos_retraso, origen:a.origen, nota:a.nota };
-  });
+  (asisR.data||[]).forEach(a=>{ DB.asistencias[`${a.fecha}-${a.colaborador_id}`] = mapAsistenciaRow(a); });
   await cargarPermisosSupabase();
   const { data: cfgData } = await sb.from('configuracion').select('*').eq('id', 1).maybeSingle();
   if (cfgData) DB.cfg = { empresa:cfgData.empresa||'', rfc:cfgData.rfc||'', resp:cfgData.resp||'', d1:cfgData.d1, d2:cfgData.d2, d3:cfgData.d3 };
@@ -10803,6 +10808,15 @@ async function renderAsistencias(){
   const lbl = `Semana ${getNumSemana(currentSemana)} · ${fmt2(dias[0])} – ${fmt2(dias[6])}`;
   document.getElementById('asis-semana-lbl').textContent = lbl;
   renderFirmaEstado();
+  // Refresca de Supabase la asistencia de la semana que se está viendo (9-dic-2026): DB.asistencias
+  // solo se carga completa al iniciar sesión, así que si alguien deja la pestaña abierta y el personal
+  // va registrando su entrada durante el día, sin este refresco se seguirían viendo celdas vacías ("—")
+  // aunque el registro ya exista en la base de datos.
+  {
+    const { data: asisSemana, error: errAsisSemana } = await sb.from('asistencias').select('*').gte('fecha', fmtDate(dias[0])).lte('fecha', fmtDate(dias[6]));
+    if (errAsisSemana) toast('Error actualizando asistencias: '+errAsisSemana.message,'error');
+    else (asisSemana||[]).forEach(a=>{ DB.asistencias[`${a.fecha}-${a.colaborador_id}`] = mapAsistenciaRow(a); });
+  }
   const { data: cierreData } = await sb.from('semanas_cerradas').select('*').eq('semana_iso', fmtDate(currentSemana)).maybeSingle();
   const cerrada = !!cierreData;
   const estLbl = document.getElementById('asis-estatus-tag');
