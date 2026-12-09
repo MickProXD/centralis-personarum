@@ -11170,12 +11170,16 @@ async function renderCalendario(){
     _calNotasMes[dia].push(n);
   });
 
-  _calLavMes = {}; _calUniMap = {};
+  _calLavMes = {}; _calUniMap = {}; _calPrevMes = {};
   try {
     const { data: lv } = await sb.from('lavados_programados').select('id,unidad_id,tolva_id,tolva_numero,chofer_nombre,fecha_programada,estado,revision_estado').gte('fecha_programada', desde).lte('fecha_programada', hasta).neq('estado','cancelado');
     (lv || []).forEach(l => { const dd = parseInt(l.fecha_programada.split('-')[2], 10); (_calLavMes[dd] = _calLavMes[dd] || []).push(l); });
-    if ((lv || []).some(l => l.unidad_id)){ const { data: un } = await sb.from('unidades').select('id,bak'); (un || []).forEach(u => { _calUniMap[u.id] = u.bak; }); }
+    // Mantenimientos preventivos (BG) — se sincronizan al calendario por su fecha de "siguiente" servicio.
+    const { data: pv } = await sb.from('bg_preventivos').select('unidad_id,siguiente').gte('siguiente', desde).lte('siguiente', hasta);
+    (pv || []).forEach(p => { if (!p.siguiente) return; const dd = parseInt(p.siguiente.split('-')[2], 10); (_calPrevMes[dd] = _calPrevMes[dd] || []).push(p); });
+    if ((lv || []).some(l => l.unidad_id) || (pv || []).length){ const { data: un } = await sb.from('unidades').select('id,bak,estatus'); (un || []).forEach(u => { _calUniMap[u.id] = u.bak; _calUniEstatus[u.id] = u.estatus; }); }
   } catch(e){}
+  Object.keys(_calPrevMes).forEach(d => { _calPrevMes[d] = _calPrevMes[d].filter(p => _calUniEstatus[p.unidad_id] !== 'baja'); if (!_calPrevMes[d].length) delete _calPrevMes[d]; });
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   let html = '<div class="cal-grid">';
   ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
@@ -11198,6 +11202,7 @@ async function renderCalendario(){
       ${notas.length ? '<div class="cal-nota-dot" title="'+notas.length+' nota(s)"></div>' : ''}
       ${evs.length ? `<div class="cal-events">${evs.length} doc${evs.length>1?'s':''}</div>` : ''}
       ${(_calLavMes[d] || []).length ? `<div class="cal-events" style="color:${calLavColor(_calLavMes[d])}">🚿 ${_calLavMes[d].length} lavado${_calLavMes[d].length>1?'s':''}</div>` : ''}
+      ${(_calPrevMes[d] || []).length ? `<div class="cal-events" style="color:${calPrevColor(_calPrevMes[d])}">🔧 ${_calPrevMes[d].length} preventivo${_calPrevMes[d].length>1?'s':''}</div>` : ''}
     </div>`;
   }
   html += '</div>';
@@ -11207,12 +11212,29 @@ async function renderCalendario(){
 }
 
 /* ── Lavados en el calendario (unidades y tolvas) ── */
-let _calLavMes = {}, _calUniMap = {};
+let _calLavMes = {}, _calUniMap = {}, _calPrevMes = {}, _calUniEstatus = {};
 function calLavColor(arr){
   if (arr.some(l => l.estado === 'incumplido')) return '#d64545';
   if (arr.some(l => l.revision_estado === 'por_revisar')) return '#e0a100';
   if (arr.every(l => l.estado === 'completado' && l.revision_estado === 'aprobado')) return '#2e9e5b';
   return '#3b82f6';
+}
+/* ── Mantenimientos preventivos en el calendario (sincronizado con bg_preventivos) ── */
+function calPrevColor(arr){
+  const hoy = hoyLocal();
+  if (arr.some(p => p.siguiente < hoy)) return '#d64545';
+  if (arr.some(p => prevDias(p.siguiente) <= 7)) return '#e0a100';
+  return '#3b82f6';
+}
+function calPreventivosDia(d){
+  const arr = _calPrevMes[d] || []; if (!arr.length) return '';
+  const puedeIr = typeof can === 'function' && can('fleet');
+  return `<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><div style="font-family:var(--head);font-weight:800;font-size:12px;margin-bottom:6px">Mantenimientos preventivos</div>` +
+    arr.map(p => {
+      const dias = prevDias(p.siguiente);
+      const est = dias < 0 ? `<span class="tag r">Atrasado ${Math.abs(dias)}d</span>` : dias <= 7 ? '<span class="tag a">Próximo</span>' : '<span class="tag b">Programado</span>';
+      return `<div class="doc-row"${puedeIr?` style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('preventivo',null)"`:''}><div style="flex:1"><div class="doc-name">${esc(_calUniMap[p.unidad_id] || 'Unidad')}</div></div>${est}</div>`;
+    }).join('') + '</div>';
 }
 function calLavadosDia(d){
   const arr = _calLavMes[d] || []; if (!arr.length) return '';
@@ -11241,6 +11263,7 @@ function abrirDiaCalendario(fechaISO, etiqueta){
         ${(n.creado_por===currentUser.userId || currentUser.role==='rh' || currentUser.role==='direccion_ceo') ? `<button class="btn sm danger" onclick="eliminarNotaCalendario('${n.id}')">🗑</button>` : ''}
       </div>`).join('')
     : '<div class="empty" style="padding:14px"><div class="empty-sub">Sin notas este día</div></div>';
+  cont.innerHTML += calPreventivosDia(parseInt(fechaISO.split('-')[2], 10));
   cont.innerHTML += calLavadosDia(parseInt(fechaISO.split('-')[2], 10));
 
   const puedeAgregar = ['direccion_ceo','rh','administracion'].includes(currentUser.role);
@@ -13736,6 +13759,7 @@ async function renderPreventivo(){
         <div class="doc-name">${esc(u.bak)} <span style="font-weight:400;color:var(--text3);font-size:11px">${esc(u.marca||'')} ${esc(u.modelo||'')}</span></div>
         <div class="doc-meta">Próximo: ${r.siguiente ? esc(r.siguiente) : '—'} · ${esc(lbl)}${r.observaciones ? ' · ' + esc(r.observaciones.split('[')[0].trim()) : ''}</div>
       </div>
+      ${typeof mantPuedeBitacora === 'function' && mantPuedeBitacora() ? `<button class="btn sm" onclick="event.stopPropagation();abrirHistorialPreventivo('${r.unidad_id}')" title="Historial de mantenimiento con evidencia, en ventana nueva">Ver historial</button>` : ''}
     </div>`;
   };
   cont.innerHTML = SECCIONES.map(([key, titulo, tag]) => {
@@ -13751,6 +13775,18 @@ async function renderPreventivo(){
   }).join('') || '<div class="empty" style="padding:24px"><div class="empty-sub">No hay unidades con programa de mantenimiento preventivo cargado</div></div>';
 
   opBadges();
+}
+
+// Abre el historial de mantenimiento (checklists, fallas con evidencia, lavados y
+// solicitudes) de una unidad en una ventana/pestaña nueva — no sobrepuesto a la
+// pantalla. Reutiliza la Bitácora de mantenimiento ya existente (Mantenimiento →
+// Bitácora), precargando MANT.unidades por si no se ha visitado esa página antes.
+async function abrirHistorialPreventivo(unidadId){
+  if (!MANT.unidades.length){
+    const { data } = await sb.from('unidades').select('id,bak,chofer_id').order('bak');
+    MANT.unidades = data || [];
+  }
+  mantBitacoraAbrir(unidadId);
 }
 
 function abrirPreventivo(unidadId){
