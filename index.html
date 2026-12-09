@@ -1673,7 +1673,7 @@ select.form-input option{background:var(--bg2)}
         <div class="panel"><div class="ph"><div class="ph-title">Chofer asignado</div><button class="ph-btn ml" data-min-role="supervisor" onclick="openReasignarUnidad()">Reasignar</button></div><div id="unidad-chofer"></div></div>
       </div>
       <div class="panel" id="panel-unidad-docs">
-        <div class="ph"><div class="ph-title">Documentos de la unidad</div><button class="ph-btn ml" data-cap="fleet" onclick="openSubirDoc('unidad')">+ Subir documento</button></div>
+        <div class="ph"><div class="ph-title">Documentos de la unidad</div><button class="ph-btn ml" data-cap="fleet" data-mod="documentos" onclick="openSubirDoc('unidad')">+ Subir documento</button></div>
         <div id="unidad-docs"></div>
       </div>
       <div class="panel" id="panel-unidad-tags">
@@ -2061,7 +2061,7 @@ select.form-input option{background:var(--bg2)}
             <option value="pendiente">Pendientes de confirmar</option>
             <option value="confirmada">Confirmadas</option>
           </select>
-          <button class="ph-btn primary ml" data-cap="fleet" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
+          <button class="ph-btn primary ml" data-cap="fleet" data-mod="combustible" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
         </div>
         <!-- Cabecera de tabla -->
         <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
@@ -4719,6 +4719,8 @@ async function cargarDatosSupabase(){
   DB.equipos_moviles = (celR.data||[]).map(e=>({...e, id:String(e.id)}));
   DB.asistencias = {};
   (asisR.data||[]).forEach(a=>{ DB.asistencias[`${a.fecha}-${a.colaborador_id}`] = mapAsistenciaRow(a); });
+  const { data: pmData } = await sb.from('permisos_modulo_usuario').select('modulo,nivel').eq('user_id', currentUser.userId);
+  DB.permisosModulo = {}; (pmData||[]).forEach(p => { DB.permisosModulo[p.modulo] = p.nivel; });
   await cargarPermisosSupabase();
   const { data: cfgData } = await sb.from('configuracion').select('*').eq('id', 1).maybeSingle();
   if (cfgData) DB.cfg = { empresa:cfgData.empresa||'', rfc:cfgData.rfc||'', resp:cfgData.resp||'', d1:cfgData.d1, d2:cfgData.d2, d3:cfgData.d3 };
@@ -4727,6 +4729,7 @@ async function cargarDatosSupabase(){
 const DB = {
   colaboradores: [],
   unidades: [],
+  permisosModulo: {},   // permisos de módulo extra por persona (9-dic-2026): {combustible:'lectura_escritura', ...} — solo los propios, asignados por Dirección
   sites: [],            // carpetas operativas creadas por supervisores
   bodegas: [],          // encierros de camiones (flota)
   permisos: [],         // permisos legales/operativos de la empresa (3er tipo)
@@ -4936,6 +4939,7 @@ function leerCamposRol(p){
 // ═══════════════════════════════════════════════════════════════════
 function caps(){
   const base = CAPS[currentUser.role] || CAPS.chofer;
+  let result = base;
   // Administrativo de área operativa: ve Flota, Equipos y Documentos de unidades (solo lectura)
   if (currentUser.role==='administrativo' && currentUser.areaAdmin==='operativa'){
     // ...y NO ve Finanzas: eso queda para el Administrativo de finanzas, el Gerente Administrativo y Dirección
@@ -4943,19 +4947,40 @@ function caps(){
     // "responsable2" (supervisor operativo) de un hallazgo de mantenimiento. RLS solo le
     // deja ver/gestionar LOS SUYOS (no toda la bandeja) — el cap "fleet" sigue en false
     // para él, así que nunca ve el botón "+ Nuevo hallazgo" ni la cola completa.
-    return Object.assign({}, base, { pages:[...new Set([...base.pages,'flota','rutas','documentos','equipos','mantenimiento','bandeja','insignias'])].filter(p => p !== 'finanzas') });
+    result = Object.assign({}, base, { pages:[...new Set([...base.pages,'flota','rutas','documentos','equipos','mantenimiento','bandeja','insignias'])].filter(p => p !== 'finanzas') });
   }
   // Ayudante general: no maneja unidad, no llena Informe de mantenimiento
-  if (currentUser.role==='chofer' && esAyudanteGeneral()){
-    return Object.assign({}, base, { pages: base.pages.filter(p => p!=='mantenimiento') });
+  else if (currentUser.role==='chofer' && esAyudanteGeneral()){
+    result = Object.assign({}, base, { pages: base.pages.filter(p => p!=='mantenimiento') });
   }
-  return base;
+  return aplicarPermisosModuloExtra(result);
 }
 function esAyudanteGeneral(){
   const c = (DB.colaboradores || []).find(x => x.id === currentUser.colaboradorId);
   return !!c && (c.puesto === 'Ayudante general' || c.perfilOperativo === 'ayudante_general');
 }
 function can(cap){ return !!caps()[cap]; }
+
+/* ── Permisos de módulo extra por persona (9-dic-2026) ──
+   Dirección le puede dar a CUALQUIER cuenta, sin tocarle el rol, acceso de solo lectura o de
+   lectura y escritura a un módulo puntual (hoy: Combustible, Documentos de unidad, Rutas).
+   Esto solo AGREGA — nunca le quita nada a nadie de lo que su rol ya ve. El RLS de cada
+   módulo (y, para Rutas, el RPC solicitar_ruta_dia) hace cumplir lo mismo del lado del
+   servidor: esto de aquí solo decide qué botones/páginas se muestran. */
+const MODULOS_ASIGNABLES = { combustible:'Combustible', documentos:'Documentos (de unidad)', rutas:'Rutas' };
+function aplicarPermisosModuloExtra(caps){
+  const extra = Object.keys(DB.permisosModulo || {});
+  if (!extra.length) return caps;
+  const pagesExtra = extra.filter(m => MODULOS_ASIGNABLES[m] && !caps.pages.includes(m));
+  if (!pagesExtra.length) return caps;
+  return Object.assign({}, caps, { pages:[...caps.pages, ...pagesExtra] });
+}
+function tienePermisoModulo(modulo, nivelMin){
+  const n = (DB.permisosModulo || {})[modulo];
+  if (!n) return false;
+  if (nivelMin === 'lectura_escritura') return n === 'lectura_escritura';
+  return true; // pidieron 'lectura': cualquier nivel asignado ya la cubre
+}
 
 // Mapa legacy: traduce los viejos data-min-role del HTML v6 al nuevo modelo
 function canDo(minRole){
@@ -5016,7 +5041,9 @@ function applyRoleVisibility(){
     el.classList.toggle('hidden-by-role', !canDo(el.getAttribute('data-min-role')));
   });
   document.querySelectorAll('[data-cap]').forEach(el => {
-    el.classList.toggle('hidden-by-role', !can(el.getAttribute('data-cap')));
+    const mod = el.getAttribute('data-mod');
+    const extra = mod && tienePermisoModulo(mod, 'lectura_escritura');
+    el.classList.toggle('hidden-by-role', !(can(el.getAttribute('data-cap')) || extra));
   });
   document.querySelectorAll('.sb-item').forEach(it => {
     const page = it.getAttribute('data-page');
@@ -6061,8 +6088,41 @@ async function renderUsuariosConfig(){
       <div class="doc-name" style="${u.activo?'':'opacity:.5'}">${esc(u.nombre)} <span style="color:var(--text3);font-weight:400">· ${esc(u.usuario)}</span></div>
       <div class="doc-meta">${ROLES[u.role]?.label||u.role} · ${colabDe(u) ? 'Ligada a ' + esc(colabDe(u).puesto) : 'Sin colaborador ligado'} · ${u.activo?'Activo':'Desactivado'}</div>
     </div>
-    ${u.id !== currentUser.userId ? `<button class="btn sm" onclick="abrirEditarPerfil('${u.id}')" style="margin-right:4px">Editar</button>${esDir ? `<button class="btn sm ${abiertas[u.id]?.estado==='pendiente'?'primary':''}" onclick="abrirResetPassword('${u.id}','${esc(u.nombre)}','${abiertas[u.id]?.id||''}','${abiertas[u.id]?.estado||''}')" style="margin-right:4px" title="Autorizar que esta persona restablezca su contraseña">Contraseña${abiertas[u.id]?.estado==='pendiente'?' (pidió)':''}</button>${abiertas[u.id]?.estado==='pendiente' ? `<button class="btn sm danger" onclick="rechazarResetPassword('${abiertas[u.id].id}','${esc(u.nombre)}')" style="margin-right:4px">Rechazar</button>` : ''}` : ''}${u.debe_cambiar_password && esDir ? `<button class="btn sm" onclick="reemitirCodigoCuenta('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Aún no entra: genera un código nuevo para desbloquear su contraseña">Nuevo código</button>` : ''}<button class="btn sm" onclick="confirmarResetMFA('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Si perdió acceso a su autenticador">Restablecer 2FA</button><button class="btn sm ${u.activo?'danger':''}" onclick="toggleUsuario('${u.id}', ${u.activo})">${u.activo?'Desactivar':'Reactivar'}</button>` : '<span class="tag b">Tu cuenta</span>'}
+    ${u.id !== currentUser.userId ? `<button class="btn sm" onclick="abrirEditarPerfil('${u.id}')" style="margin-right:4px">Editar</button>${esDir ? `<button class="btn sm" onclick="abrirPermisosModulo('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Darle acceso extra a un módulo puntual, sin cambiarle el rol">Permisos</button>` : ''}${esDir ? `<button class="btn sm ${abiertas[u.id]?.estado==='pendiente'?'primary':''}" onclick="abrirResetPassword('${u.id}','${esc(u.nombre)}','${abiertas[u.id]?.id||''}','${abiertas[u.id]?.estado||''}')" style="margin-right:4px" title="Autorizar que esta persona restablezca su contraseña">Contraseña${abiertas[u.id]?.estado==='pendiente'?' (pidió)':''}</button>${abiertas[u.id]?.estado==='pendiente' ? `<button class="btn sm danger" onclick="rechazarResetPassword('${abiertas[u.id].id}','${esc(u.nombre)}')" style="margin-right:4px">Rechazar</button>` : ''}` : ''}${u.debe_cambiar_password && esDir ? `<button class="btn sm" onclick="reemitirCodigoCuenta('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Aún no entra: genera un código nuevo para desbloquear su contraseña">Nuevo código</button>` : ''}<button class="btn sm" onclick="confirmarResetMFA('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Si perdió acceso a su autenticador">Restablecer 2FA</button><button class="btn sm ${u.activo?'danger':''}" onclick="toggleUsuario('${u.id}', ${u.activo})">${u.activo?'Desactivar':'Reactivar'}</button>` : '<span class="tag b">Tu cuenta</span>'}
   </div>`).join('');
+}
+
+/* ── Permisos de módulo por persona (9-dic-2026) — solo Dirección los asigna ──
+   Deja darle a CUALQUIER cuenta acceso extra a un módulo puntual (Combustible, Documentos
+   de unidad, Rutas), con solo lectura o lectura y escritura, sin tocarle el rol. Nunca quita
+   nada: lo que su rol ya ve, lo sigue viendo igual. */
+async function abrirPermisosModulo(userId, nombre){
+  if (!esDireccionReal()) { toast('Sin permiso — solo Dirección asigna permisos de módulo','error'); return; }
+  const { data, error } = await sb.from('permisos_modulo_usuario').select('modulo,nivel').eq('user_id', userId);
+  if (error){ toast(error.message,'error'); return; }
+  const actuales = {}; (data||[]).forEach(p => actuales[p.modulo] = p.nivel);
+  const cuerpo = `<div style="font-size:12px;color:var(--text3);margin-bottom:10px">Esto solo AGREGA acceso — nunca le quita a <strong>${esc(nombre)}</strong> lo que su rol ya ve en Bio-centralis.</div>` +
+    Object.keys(MODULOS_ASIGNABLES).map(m => finSelect(MODULOS_ASIGNABLES[m], 'pm-'+m,
+      [['lectura','Solo lectura'], ['lectura_escritura','Lectura y escritura']], actuales[m] || '', 'Sin acceso extra')).join('');
+  finModal('Permisos de módulo · ' + nombre, cuerpo, () => guardarPermisosModulo(userId, nombre), 'Guardar');
+}
+async function guardarPermisosModulo(userId, nombre){
+  const filas = Object.keys(MODULOS_ASIGNABLES).map(m => ({ modulo:m, nivel:(document.getElementById('pm-'+m)?.value || '') }));
+  const aBorrar = filas.filter(f => !f.nivel).map(f => f.modulo);
+  const aGuardar = filas.filter(f => f.nivel);
+  if (aBorrar.length){
+    const { error } = await sb.from('permisos_modulo_usuario').delete().eq('user_id', userId).in('modulo', aBorrar);
+    if (error) return finErr(error.message);
+  }
+  if (aGuardar.length){
+    const { error } = await sb.from('permisos_modulo_usuario').upsert(
+      aGuardar.map(f => ({ user_id:userId, modulo:f.modulo, nivel:f.nivel, otorgado_por:currentUser.userId, updated_at:new Date().toISOString() })),
+      { onConflict:'user_id,modulo' }
+    );
+    if (error) return finErr(error.message);
+  }
+  await audit('config', `Permisos de módulo actualizados para ${esc(nombre)}`, 'b');
+  toast('Permisos guardados','success');
 }
 
 function abrirAltaUsuario(){
@@ -12218,7 +12278,7 @@ async function renderCombustible(){
         <rect x="6" y="10" width="16" height="18" rx="2"/><path d="M22 16l4 3v7a2 2 0 01-2 2"/>
       </svg>
       <div class="empty-title" style="font-size:12px">Sin autorizaciones de combustible</div>
-      <div class="empty-sub">${can('fleet') ? 'Usa "+ Nueva autorización" para registrar la primera carga.' : 'Aún no tienes autorizaciones registradas.'}</div>
+      <div class="empty-sub">${(can('fleet') || tienePermisoModulo('combustible','lectura_escritura')) ? 'Usa "+ Nueva autorización" para registrar la primera carga.' : 'Aún no tienes autorizaciones registradas.'}</div>
     </div>`;
     return;
   }
@@ -12235,7 +12295,7 @@ async function renderCombustible(){
           <div class="dot3-item" onclick="verDetalleCombustible('${a.id}')">
             <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5"/></svg>Ver detalle
           </div>
-          ${(!a.confirmado && can('fleet')) ? `<div class="dot3-item" onclick="abrirConfirmarCombustible('${a.id}')">
+          ${(!a.confirmado && (can('fleet') || tienePermisoModulo('combustible','lectura_escritura'))) ? `<div class="dot3-item" onclick="abrirConfirmarCombustible('${a.id}')">
             <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l3.5 3.5L11 3"/></svg>Confirmar carga
           </div>` : ''}
         </div>
@@ -16659,7 +16719,7 @@ async function rtImprimir(){
    ═══════════════════════════════════════════════════════════════════ */
 const RC = { rutas:[], personal:[], clientes:[], unidades:[], items:[], base:'' };
 const RC_DIAS = ['DOM','LUN','MAR','MIE','JUE','VIE','SAB'];
-function rcPuedeCrear(){ return !!currentUser && (['supervisor','supervisor_regional','direccion_ceo'].includes(currentUser.role) || (currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa')); }
+function rcPuedeCrear(){ return !!currentUser && (['supervisor','supervisor_regional','direccion_ceo'].includes(currentUser.role) || (currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa') || tienePermisoModulo('rutas','lectura_escritura')); }
 function rcEsDirecto(){ return esDireccionReal() || currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional'; }
 function rcDiaClave(f){ const [y, m, d] = (f || hoyLocal()).split('-').map(Number); return RC_DIAS[new Date(y, m - 1, d).getDay()]; }
 function rcActualizarBotones(){
