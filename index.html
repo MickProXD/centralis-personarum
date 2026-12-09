@@ -2941,6 +2941,7 @@ select.form-input option{background:var(--bg2)}
       <label class="form-lbl req">Rol</label>
       <select class="form-input" id="ep-role" onchange="camposRol('ep')" style="margin-bottom:10px">
         <option value="supervisor">Gerente Operativo</option>
+        <option value="supervisor_regional">Supervisor Regional (sede fuera de zona metropolitana, según indique Dirección)</option>
         <option value="monitoreo">Monitoreo (Flota/Equipos)</option>
         <option value="mantenimiento">Mantenimiento (solo solicitudes de mantenimiento)</option>
             <option value="administracion">Gerente Administrativo</option>
@@ -3084,6 +3085,7 @@ select.form-input option{background:var(--bg2)}
           <label class="form-lbl req">Rol</label>
           <select class="form-input" id="au-role" onchange="camposRol('au')">
             <option value="supervisor" selected>Gerente Operativo</option>
+            <option value="supervisor_regional">Supervisor Regional (sede fuera de zona metropolitana, según indique Dirección)</option>
             <option value="monitoreo">Monitoreo (Flota/Equipos)</option>
         <option value="mantenimiento">Mantenimiento (solo solicitudes de mantenimiento)</option>
             <option value="administracion">Gerente Administrativo</option>
@@ -4534,6 +4536,7 @@ const ROLES = {
   administracion:{ label:'Gerente Administrativo', nombre:'Gerente Administrativo' },
   administrativo:{ label:'Administrativo',     nombre:'Administrativo' },
   she:           { label:'SHE',           nombre:'Seguridad, Higiene y Ambiente' },
+  limpieza:      { label:'Limpieza',      nombre:'Limpieza / mantenimiento de instalaciones' },
   rh:            { label:'RH',            nombre:'Recursos Humanos' },
   direccion_ceo: { label:'Dirección/CEO', nombre:'Dirección / CEO' }
 };
@@ -4546,6 +4549,20 @@ const CAPS = {
     // SHE: Bio-Muro (pestaña Seguridad), su asistencia y su perfil. Datos de salud y gasto los limita el servidor.
     // 8-dic-2026: se agrega 'procesos' (solo lectura) — Marco quiere poder dirigir
     // procesos específicos a SHE como área propia.
+    pages:['dashboard','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias','procesos'],
+    fleet:false, personnel:'none', editPersonnel:'none', baja:false,
+    sites:'none', createSite:false, permisosLegales:false, permisos:false,
+    config:false, auditoria:false, kpis:false, compliance:false,
+    reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
+  },
+  limpieza: {
+    // Limpieza / mantenimiento de instalaciones (9-dic-2026): se agrega aquí porque ya existía
+    // la opción en las pantallas de alta/edición de cuenta y en el mapeo de puesto→rol de
+    // colaborador (camposRol), pero nunca se le dio de alta ni el valor en el enum de Postgres
+    // ni sus capacidades aquí — cualquier intento de guardarlo tronaba con "invalid input value
+    // for enum user_role". Capacidades iguales a SHE (mínimas: su Bio-Muro, su asistencia, su
+    // perfil) por ser el mismo tipo de rol de "colaborador individual" sin acceso a flota,
+    // personal ni finanzas. Si Marco quiere que vea algo más (p.ej. Mantenimiento), se ajusta.
     pages:['dashboard','miasistencia','miperfil','manual','muro','seguridad','solicitudes','insignias','procesos'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
