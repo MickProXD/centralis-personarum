@@ -1264,10 +1264,6 @@ select.form-input option{background:var(--bg2)}
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 6h6M5 8.5h6M5 11h3"/></svg>
           Procesos
         </div>
-        <div class="sb-item" data-page="calendario" onclick="nav('calendario',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 7h12M5 3V1M11 3V1"/></svg>
-          Calendario
-        </div>
       </div>
     </div>
     <div class="sb-sec">Estratégico</div>
@@ -1412,9 +1408,14 @@ select.form-input option{background:var(--bg2)}
               <div id="dash-alertas-body"></div>
             </div>
             <div class="panel">
-              <div class="ph"><svg fill="none" stroke="var(--purple)" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5"/><path d="M1 6h14M5 2V1M11 2V1"/></svg><div class="ph-title">Calendario</div><span class="tag b" id="dash-cal-tot-wrap" style="margin-left:8px"><span id="dash-cal-tot">0</span>&nbsp;vencimientos</span><button class="ph-btn ml" onclick="nav('calendario',null)">Ver completo →</button></div>
-              <div style="padding:10px 14px 0;font-family:var(--head);font-size:12px;font-weight:800;color:var(--text)" id="dash-cal-titulo">—</div>
-              <div class="cal-grid cal-grid-mini" id="dash-cal-grid"></div>
+              <div class="ph"><svg fill="none" stroke="var(--purple)" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5"/><path d="M1 6h14M5 2V1M11 2V1"/></svg><div class="ph-title" id="cal-titulo">—</div><span class="tag b" id="cal-tot-mes-wrap" style="margin-left:8px"><span id="cal-tot-mes">0</span>&nbsp;vencimientos</span>
+                <div class="ml" style="display:flex;gap:6px">
+                  <button class="ph-btn" onclick="calPrev()">← Anterior</button>
+                  <button class="ph-btn" onclick="calHoy()">Hoy</button>
+                  <button class="ph-btn" onclick="calNext()">Siguiente →</button>
+                </div>
+              </div>
+              <div class="cal-grid cal-grid-mini" id="cal-grid"></div>
               <div class="leg-row">
                 <div class="leg"><div class="leg-dot" style="background:var(--red)"></div>Crítico</div>
                 <div class="leg"><div class="leg-dot" style="background:var(--amber)"></div>Próximo</div>
@@ -1906,27 +1907,6 @@ select.form-input option{background:var(--bg2)}
     </div>
     <div id="procesos-list" style="display:flex;flex-direction:column;gap:10px"></div>
   </div>
-
-  <!-- CALENDARIO -->
-  <div id="page-calendario" class="page fadein">
-      <div class="row" style="margin-bottom:14px">
-        <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)" id="cal-titulo">—</div>
-        <span class="tag b" id="cal-tot-mes-wrap" style="margin-left:8px"><span id="cal-tot-mes">0</span>&nbsp;vencimientos</span>
-        <div class="ml" style="display:flex;gap:8px">
-          <button class="btn" onclick="calPrev()">← Mes anterior</button>
-          <button class="btn" onclick="calHoy()">Hoy</button>
-          <button class="btn" onclick="calNext()">Mes siguiente →</button>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="cal-grid" id="cal-grid"></div>
-        <div class="leg-row">
-          <div class="leg"><div class="leg-dot" style="background:var(--red)"></div>Vencimiento crítico</div>
-          <div class="leg"><div class="leg-dot" style="background:var(--amber)"></div>Vencimiento próximo</div>
-          <div class="leg"><div class="leg-dot" style="background:var(--blue)"></div>Renovación programada</div>
-        </div>
-      </div>
-    </div>
 
     <!-- KPIs Y DIRECCIÓN -->
     <div id="page-kpis" class="page fadein">
@@ -4579,7 +4559,7 @@ const CAPS = {
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   supervisor: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','calendario','reportes','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','permisos','reportes','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:true,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4595,21 +4575,21 @@ const CAPS = {
   // no trata directamente con las unidades registradas en Bio-centralis (eso es cosa del
   // Gerente Operativo/Monitoreo). RLS de monitoreo_hallazgos ya lo refleja (is_bandeja_role()).
   supervisor_regional: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','calendario','reportes','equipos','rutas','mantenimiento','combustible','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','reportes','equipos','rutas','mantenimiento','combustible','preventivo','casetas','insignias','solicitudes','miasistencia','miperfil','manual','muro','seguridad'],
     fleet:true, personnel:'own_sites', editPersonnel:'own_sites', baja:false,
     sites:'own', createSite:true, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
     reportes:'own', actas:'own_sites', firmaAsistencia:true, equipos:true
   },
   rh: {
-    pages:['dashboard','sites','geocercas','personal','asistencias','equipoasis','reportes','compliance','kpis','calendario','procesos','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
+    pages:['dashboard','sites','geocercas','personal','asistencias','equipoasis','reportes','compliance','kpis','procesos','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
     fleet:false, personnel:'all', editPersonnel:'all', baja:false,
     sites:'all_view', createSite:false, permisosLegales:false, permisos:false,
     config:'personnel', auditoria:false, kpis:true, compliance:true,
     reportes:'personnel', actas:'all', firmaAsistencia:false, equipos:false
   },
   administracion: {
-    pages:['dashboard','geocercas','calendario','procesos','finanzas','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
+    pages:['dashboard','geocercas','procesos','finanzas','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -4617,14 +4597,14 @@ const CAPS = {
   },
   administrativo: {
     // El área (finanzas/operativa) amplía las páginas en caps(); en Finanzas el Administrativo de finanzas captura
-    pages:['dashboard','calendario','procesos','finanzas','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
+    pages:['dashboard','procesos','finanzas','solicitudes','miasistencia','miperfil','manual','muro','seguridad','insignias'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
     reportes:'none', actas:'none', firmaAsistencia:false, equipos:false
   },
   direccion_ceo: {
-    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','calendario','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','seguridad','miperfil','manual','muro'],
+    pages:['dashboard','sites','geocercas','personal','flota','documentos','asistencias','equipoasis','permisos','kpis','compliance','reportes','auditoria','configuracion','equipos','procesos','finanzas','rutas','mantenimiento','combustible','bandeja','preventivo','casetas','insignias','solicitudes','seguridad','miperfil','manual','muro'],
     fleet:true, personnel:'all', editPersonnel:'all', baja:true,
     sites:'all', createSite:true, permisosLegales:true, permisos:true,
     config:true, auditoria:true, kpis:true, compliance:true,
@@ -7453,7 +7433,7 @@ function nav(page, el){
   const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
-  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', calendario:'Calendario', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas' };
+  const titles = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas' };
   if (currentUser.role === 'chofer'){ titles.flota = 'Mi unidad'; titles.unidad = 'Mi unidad'; }
   document.getElementById('tb-title').textContent = titles[page] || page;
   document.getElementById('tb-crumb').textContent = '';
@@ -7465,7 +7445,6 @@ function nav(page, el){
   if (page === 'flota') renderFlota();
   if (page === 'permisos') renderPermisos();
   if (page === 'dashboard') renderDashboard();
-  if (page === 'calendario') renderCalendario();
   if (page === 'kpis') renderKPIs();
   if (page === 'procesos') renderProcesos();
   if (page === 'muro'){ renderMuro(); pintarContactos(); }
@@ -7697,8 +7676,9 @@ function renderDashboard(){
   } else {
     ab.innerHTML = '<div class="atbl-hdr"><div></div><div class="col-h">Entidad / Documento</div><div class="col-h">Tipo</div><div class="col-h">Nivel</div><div class="col-h">Días</div><div class="col-h" style="text-align:right">Acción</div></div>' + alertas.slice(0,6).map(a=>`<div class="atbl-row" onclick="irAAlerta('${a.entidadTipo}','${a.entidadId}','${a.docTipo}')"><div><div class="adot ${nivelColor(a.nivel)}"></div></div><div><div class="aentity">${esc(a.entidadNombre)}</div><div class="adoc">${esc(a.docTipo)}</div></div><div class="ccell">${a.entidadTipo==='colab'?'Colab.':'Unidad'}</div><div><span class="tag ${nivelColor(a.nivel)}">${a.nivel}</span></div><div><span class="adias ${nivelColor(a.nivel)}">${a.diasStr}</span></div><div class="aact">Subir →</div></div>`).join('');
   }
-  // Mini-calendario (reemplaza la antigua "Actividad de hoy" — 9-dic-2026, a pedido de Marco)
-  renderDashCalendario();
+  // Calendario (reemplaza la antigua "Actividad de hoy" — 9-dic-2026, a pedido de Marco; y ya no
+  // vive en una página aparte: el Calendario completo se fusionó aquí mismo — 9-dic-2026)
+  renderCalendario();
   // Asistencias hoy
   const hoy = new Date(); const hoyStr = fmtDate(hoy);
   const activos2 = DB.colaboradores.filter(c=>c.estatus==='activo');
@@ -11260,30 +11240,6 @@ async function renderCalendario(){
   document.getElementById('cal-tot-mes').textContent = totMes;
 }
 
-/* Mini-calendario del dashboard (9-dic-2026): siempre muestra el mes actual —no el que esté navegado
-   en la pantalla de Calendario— y usa las mismas celdas/clic que el Calendario completo. */
-async function renderDashCalendario(){
-  const grid = document.getElementById('dash-cal-grid');
-  if (!grid) return;
-  const hoyD = new Date(); const mes = hoyD.getMonth(), anio = hoyD.getFullYear();
-  const lblEl = document.getElementById('dash-cal-titulo'); if (lblEl) lblEl.textContent = `${CAL_MESES[mes]} ${anio}`;
-  const primer = new Date(anio, mes, 1);
-  const ultimo = new Date(anio, mes+1, 0);
-  const diasMes = ultimo.getDate();
-  const startDow = primer.getDay();
-  const offset = startDow===0 ? 6 : startDow-1;
-  const desde = fmtDate(primer), hasta = fmtDate(ultimo);
-  const eventos = await calCargarDatosBase(mes, anio, desde, hasta);
-  const hoy = new Date(); hoy.setHours(0,0,0,0);
-  let html = '';
-  ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
-  for (let i=0; i<offset; i++) html += '<div class="cal-cell empty"></div>';
-  for (let d=1; d<=diasMes; d++) html += calCeldaHTML(d, mes, anio, eventos, hoy);
-  grid.innerHTML = html;
-  const totMes = Object.values(eventos).reduce((s,e)=>s+e.length, 0);
-  const totEl = document.getElementById('dash-cal-tot'); if (totEl) totEl.textContent = totMes;
-}
-
 /* ── Lavados en el calendario (unidades y tolvas) ── */
 let _calLavMes = {}, _calUniMap = {}, _calPrevMes = {}, _calUniEstatus = {};
 
@@ -11455,7 +11411,7 @@ async function guardarNotaCalendario(){
   if (error){ toast(error.message,'error'); return; }
   await audit('config', `Nota de calendario agregada: <strong>${esc(titulo)}</strong>`, 'b');
   closeModal('modal-dia-calendario');
-  calRefrescarVistas();
+  renderCalendario();
   toast('Nota agregada','success');
 }
 
@@ -11464,16 +11420,9 @@ function eliminarNotaCalendario(id){
     const { error } = await sb.from('calendario_notas').delete().eq('id', id);
     if (error){ toast(error.message,'error'); return; }
     closeModal('modal-dia-calendario');
-    calRefrescarVistas();
+    renderCalendario();
     toast('Nota eliminada','info');
   });
-}
-
-/* Refresca el Calendario completo y/o el mini-calendario del dashboard, los que existan en pantalla,
-   después de agregar/eliminar una nota desde el detalle de un día (sea cual sea desde dónde se abrió). */
-function calRefrescarVistas(){
-  if (document.getElementById('cal-grid')) renderCalendario();
-  if (document.getElementById('dash-cal-grid')) renderDashCalendario();
 }
 
 function calPrev(){ calMes--; if(calMes<0){calMes=11;calAnio--;} renderCalendario(); }
@@ -17114,11 +17063,11 @@ const TOUR_PASOS = {
     { t:'Flota y equipos', x:'Administra unidades, documentos, TAGs y los equipos móviles. Aquí asignas el camión a cada Operativo.', pg:'flota' }
   ],
   administracion: [
-    { t:'Calendario', x:'Agrega notas y fechas importantes para todo el equipo.', pg:'calendario' },
+    { t:'Calendario', x:'En el Dashboard, agrega notas y fechas importantes para todo el equipo.', pg:'dashboard' },
     { t:'Procesos', x:'Documenta los procesos de tu área para que cualquiera de tu equipo los consulte.', pg:'procesos' }
   ],
   administrativo: [
-    { t:'Calendario y procesos', x:'Tu perfil es de consulta: puedes ver el calendario y los procesos de tu área.', pg:'calendario' }
+    { t:'Calendario y procesos', x:'Tu perfil es de consulta: puedes ver el calendario (en el Dashboard) y los procesos de tu área.', pg:'dashboard' }
   ],
   mantenimiento: [
     { t:'Solicitudes de mantenimiento', x:'Aquí ves las solicitudes ya aprobadas. Actualiza su avance (en proceso, esperando refacción, terminada) con una nota y fotos; quien la pidió lo ve al instante. También respondes con evidencia las fallas que reportan los operativos.', pg:'mantenimiento' }
