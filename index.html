@@ -711,6 +711,12 @@ select.form-input option{background:var(--bg2)}
 .cal-cell.empty{background:transparent}
 .cal-event{font-size:8px;font-weight:800;padding:1px 3px;border-radius:3px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cal-nota-dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--purple)}
+/* Mini-calendario del dashboard (9-dic-2026): mismo componente del Calendario, en el panel donde antes vivía "Actividad de hoy" */
+.cal-grid-mini{padding:12px;gap:5px}
+.cal-grid-mini .cal-cell{padding:5px;font-size:11px;border-radius:6px}
+.cal-grid-mini .cal-dow{font-family:var(--head);font-size:8px;font-weight:800;text-transform:uppercase;color:var(--text3);text-align:center;padding-bottom:3px}
+.cal-grid-mini .cal-events{font-size:7px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--body);font-weight:600}
+.cal-grid-mini .cal-nota-dot{width:5px;height:5px;top:5px;right:5px}
 .cal-event.cr{background:var(--ra);color:var(--red)}
 .cal-event.w{background:var(--aa);color:var(--amber)}
 .cal-event.b{background:var(--ba);color:var(--blue)}
@@ -1406,8 +1412,14 @@ select.form-input option{background:var(--bg2)}
               <div id="dash-alertas-body"></div>
             </div>
             <div class="panel">
-              <div class="ph"><svg fill="none" stroke="var(--blue)" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7"/><path d="M8 4v4l3 2"/></svg><div class="ph-title">Actividad de hoy</div><button class="ph-btn ml" onclick="nav('auditoria',null)" data-min-role="admintotal">Ver bitácora</button></div>
-              <div id="dash-actividad" style="max-height:340px;overflow-y:auto"></div>
+              <div class="ph"><svg fill="none" stroke="var(--purple)" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5"/><path d="M1 6h14M5 2V1M11 2V1"/></svg><div class="ph-title">Calendario</div><span class="tag b" id="dash-cal-tot-wrap" style="margin-left:8px"><span id="dash-cal-tot">0</span>&nbsp;vencimientos</span><button class="ph-btn ml" onclick="nav('calendario',null)">Ver completo →</button></div>
+              <div style="padding:10px 14px 0;font-family:var(--head);font-size:12px;font-weight:800;color:var(--text)" id="dash-cal-titulo">—</div>
+              <div class="cal-grid cal-grid-mini" id="dash-cal-grid"></div>
+              <div class="leg-row">
+                <div class="leg"><div class="leg-dot" style="background:var(--red)"></div>Crítico</div>
+                <div class="leg"><div class="leg-dot" style="background:var(--amber)"></div>Próximo</div>
+                <div class="leg"><div class="leg-dot" style="background:var(--blue)"></div>Programado</div>
+              </div>
             </div>
           </div>
           <div class="col">
@@ -7680,8 +7692,8 @@ function renderDashboard(){
   } else {
     ab.innerHTML = '<div class="atbl-hdr"><div></div><div class="col-h">Entidad / Documento</div><div class="col-h">Tipo</div><div class="col-h">Nivel</div><div class="col-h">Días</div><div class="col-h" style="text-align:right">Acción</div></div>' + alertas.slice(0,6).map(a=>`<div class="atbl-row" onclick="irAAlerta('${a.entidadTipo}','${a.entidadId}','${a.docTipo}')"><div><div class="adot ${nivelColor(a.nivel)}"></div></div><div><div class="aentity">${esc(a.entidadNombre)}</div><div class="adoc">${esc(a.docTipo)}</div></div><div class="ccell">${a.entidadTipo==='colab'?'Colab.':'Unidad'}</div><div><span class="tag ${nivelColor(a.nivel)}">${a.nivel}</span></div><div><span class="adias ${nivelColor(a.nivel)}">${a.diasStr}</span></div><div class="aact">Subir →</div></div>`).join('');
   }
-  // Actividad del día (filtrada por rol en el servidor)
-  cargarActividadHoy();
+  // Mini-calendario (reemplaza la antigua "Actividad de hoy" — 9-dic-2026, a pedido de Marco)
+  renderDashCalendario();
   // Asistencias hoy
   const hoy = new Date(); const hoyStr = fmtDate(hoy);
   const activos2 = DB.colaboradores.filter(c=>c.estatus==='activo');
@@ -11140,28 +11152,25 @@ let calAnio = new Date().getFullYear();
 
 let _calNotasMes = {};
 
-async function renderCalendario(){
-  const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const lblEl = document.getElementById('cal-titulo');
-  if (!lblEl) return;
-  lblEl.textContent = `${meses[calMes]} ${calAnio}`;
-  const primer = new Date(calAnio, calMes, 1);
-  const ultimo = new Date(calAnio, calMes+1, 0);
-  const diasMes = ultimo.getDate();
-  const startDow = primer.getDay();
-  const offset = startDow===0 ? 6 : startDow-1;
+const CAL_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+/* Carga de todo lo que tiene fecha para un mes dado (documentos con vigencia, notas, lavados,
+   preventivos y las 7 categorías de calCargarExtras) y lo deja en las variables globales _cal*Mes,
+   que luego usan tanto el Calendario completo como el mini-calendario del dashboard. Devuelve el
+   mapa de documentos por vencer (eventos), que es el único dato que no vive en una global porque
+   cada vista lo necesita por separado para su contador de "N vencimientos". */
+async function calCargarDatosBase(mes, anio, desde, hasta){
   const eventos = {};
   Object.values(DB.documentos).forEach(d=>{
     if (!d.vigencia) return;
     const v = parseFecha(d.vigencia); if (!v) return;
-    if (v.getMonth()===calMes && v.getFullYear()===calAnio){
+    if (v.getMonth()===mes && v.getFullYear()===anio){
       const dia = v.getDate();
       if (!eventos[dia]) eventos[dia] = [];
       eventos[dia].push(d);
     }
   });
 
-  const desde = fmtDate(primer), hasta = fmtDate(ultimo);
   const { data: notasData } = await sb.from('calendario_notas').select('*').gte('fecha', desde).lte('fecha', hasta);
   _calNotasMes = {};
   (notasData||[]).forEach(n=>{
@@ -11181,24 +11190,25 @@ async function renderCalendario(){
   } catch(e){}
   Object.keys(_calPrevMes).forEach(d => { _calPrevMes[d] = _calPrevMes[d].filter(p => _calUniEstatus[p.unidad_id] !== 'baja'); if (!_calPrevMes[d].length) delete _calPrevMes[d]; });
   await calCargarExtras(desde, hasta);
-  const hoy = new Date(); hoy.setHours(0,0,0,0);
-  let html = '<div class="cal-grid">';
-  ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
-  for (let i=0; i<offset; i++) html += '<div class="cal-cell empty"></div>';
-  for (let d=1; d<=diasMes; d++){
-    const fecha = new Date(calAnio, calMes, d);
-    const isHoy = fecha.getTime()===hoy.getTime();
-    const evs = eventos[d] || [];
-    const notas = _calNotasMes[d] || [];
-    let nivel = '';
-    if (evs.length){
-      const dias = Math.round((fecha-hoy)/(1000*60*60*24));
-      if (dias < 0) nivel = 'cr';
-      else if (dias <= DB.cfg.d3) nivel = 'cr';
-      else if (dias <= DB.cfg.d2) nivel = 'w';
-      else nivel = 'a';
-    }
-    html += `<div class="cal-cell ${isHoy?'hoy':''} ${nivel}" onclick="abrirDiaCalendario('${fmtDate(fecha)}','${d} de ${meses[calMes]}')">
+  return eventos;
+}
+
+/* Arma el HTML de una celda del día; lo reutilizan el Calendario completo y el mini-calendario del dashboard
+   para que ambos se vean y se comporten exactamente igual (clic en un día abre el mismo detalle). */
+function calCeldaHTML(d, mes, anio, eventos, hoy){
+  const fecha = new Date(anio, mes, d);
+  const isHoy = fecha.getTime()===hoy.getTime();
+  const evs = eventos[d] || [];
+  const notas = _calNotasMes[d] || [];
+  let nivel = '';
+  if (evs.length){
+    const dias = Math.round((fecha-hoy)/(1000*60*60*24));
+    if (dias < 0) nivel = 'cr';
+    else if (dias <= DB.cfg.d3) nivel = 'cr';
+    else if (dias <= DB.cfg.d2) nivel = 'w';
+    else nivel = 'a';
+  }
+  return `<div class="cal-cell ${isHoy?'hoy':''} ${nivel}" onclick="abrirDiaCalendario('${fmtDate(fecha)}','${d} de ${CAL_MESES[mes]}')">
       <div class="cal-num">${d}</div>
       ${notas.length ? '<div class="cal-nota-dot" title="'+notas.length+' nota(s)"></div>' : ''}
       ${evs.length ? `<div class="cal-events">${evs.length} doc${evs.length>1?'s':''}</div>` : ''}
@@ -11212,11 +11222,52 @@ async function renderCalendario(){
       ${(_calFinMes[d] || []).length ? `<div class="cal-events" style="color:${calExtraColor(fecha)}">💰 ${_calFinMes[d].length} factura${_calFinMes[d].length>1?'s':''}</div>` : ''}
       ${(_calMonMes[d] || []).length ? `<div class="cal-events" style="color:#d64545">🚩 ${_calMonMes[d].length} hallazgo${_calMonMes[d].length>1?'s':''}</div>` : ''}
     </div>`;
-  }
+}
+
+async function renderCalendario(){
+  const lblEl = document.getElementById('cal-titulo');
+  if (!lblEl) return;
+  lblEl.textContent = `${CAL_MESES[calMes]} ${calAnio}`;
+  const primer = new Date(calAnio, calMes, 1);
+  const ultimo = new Date(calAnio, calMes+1, 0);
+  const diasMes = ultimo.getDate();
+  const startDow = primer.getDay();
+  const offset = startDow===0 ? 6 : startDow-1;
+  const desde = fmtDate(primer), hasta = fmtDate(ultimo);
+  const eventos = await calCargarDatosBase(calMes, calAnio, desde, hasta);
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  let html = '<div class="cal-grid">';
+  ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
+  for (let i=0; i<offset; i++) html += '<div class="cal-cell empty"></div>';
+  for (let d=1; d<=diasMes; d++) html += calCeldaHTML(d, calMes, calAnio, eventos, hoy);
   html += '</div>';
   document.getElementById('cal-grid').innerHTML = html;
   const totMes = Object.values(eventos).reduce((s,e)=>s+e.length, 0);
   document.getElementById('cal-tot-mes').textContent = totMes;
+}
+
+/* Mini-calendario del dashboard (9-dic-2026): siempre muestra el mes actual —no el que esté navegado
+   en la pantalla de Calendario— y usa las mismas celdas/clic que el Calendario completo. */
+async function renderDashCalendario(){
+  const grid = document.getElementById('dash-cal-grid');
+  if (!grid) return;
+  const hoyD = new Date(); const mes = hoyD.getMonth(), anio = hoyD.getFullYear();
+  const lblEl = document.getElementById('dash-cal-titulo'); if (lblEl) lblEl.textContent = `${CAL_MESES[mes]} ${anio}`;
+  const primer = new Date(anio, mes, 1);
+  const ultimo = new Date(anio, mes+1, 0);
+  const diasMes = ultimo.getDate();
+  const startDow = primer.getDay();
+  const offset = startDow===0 ? 6 : startDow-1;
+  const desde = fmtDate(primer), hasta = fmtDate(ultimo);
+  const eventos = await calCargarDatosBase(mes, anio, desde, hasta);
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  let html = '';
+  ['L','M','M','J','V','S','D'].forEach(d=>html += `<div class="cal-dow">${d}</div>`);
+  for (let i=0; i<offset; i++) html += '<div class="cal-cell empty"></div>';
+  for (let d=1; d<=diasMes; d++) html += calCeldaHTML(d, mes, anio, eventos, hoy);
+  grid.innerHTML = html;
+  const totMes = Object.values(eventos).reduce((s,e)=>s+e.length, 0);
+  const totEl = document.getElementById('dash-cal-tot'); if (totEl) totEl.textContent = totMes;
 }
 
 /* ── Lavados en el calendario (unidades y tolvas) ── */
@@ -11390,7 +11441,7 @@ async function guardarNotaCalendario(){
   if (error){ toast(error.message,'error'); return; }
   await audit('config', `Nota de calendario agregada: <strong>${esc(titulo)}</strong>`, 'b');
   closeModal('modal-dia-calendario');
-  renderCalendario();
+  calRefrescarVistas();
   toast('Nota agregada','success');
 }
 
@@ -11399,9 +11450,16 @@ function eliminarNotaCalendario(id){
     const { error } = await sb.from('calendario_notas').delete().eq('id', id);
     if (error){ toast(error.message,'error'); return; }
     closeModal('modal-dia-calendario');
-    renderCalendario();
+    calRefrescarVistas();
     toast('Nota eliminada','info');
   });
+}
+
+/* Refresca el Calendario completo y/o el mini-calendario del dashboard, los que existan en pantalla,
+   después de agregar/eliminar una nota desde el detalle de un día (sea cual sea desde dónde se abrió). */
+function calRefrescarVistas(){
+  if (document.getElementById('cal-grid')) renderCalendario();
+  if (document.getElementById('dash-cal-grid')) renderDashCalendario();
 }
 
 function calPrev(){ calMes--; if(calMes<0){calMes=11;calAnio--;} renderCalendario(); }
@@ -15301,21 +15359,6 @@ async function renderBell(marcarLeidas){
     if (_bellNuevasBase !== null && nuevas > _bellNuevasBase) bellSonido();
     _bellNuevasBase = nuevas;
   }
-}
-
-/* ── Actividad de hoy (dashboard): lo que el servidor deja ver según tu rol y área ── */
-const ACT_COL = { solicitudes:'b', mantenimiento:'a', documentos:'g', rutas:'b', finanzas:'g', muro:'b', seguridad:'r', personal:'g' };
-async function cargarActividadHoy(){
-  const box = document.getElementById('dash-actividad'); if (!box) return;
-  const ini = new Date(hoyLocal() + 'T00:00:00-06:00').toISOString();
-  const { data, error } = await sb.from('actividad').select('id,created_at,actor_nombre,texto,modulo').gte('created_at', ini).order('created_at', { ascending:false }).limit(60);
-  if (error) return;
-  if (!(data || []).length){ box.innerHTML = '<div class="empty" style="padding:24px"><div class="empty-sub">Aún no hay movimientos hoy.</div></div>'; return; }
-  box.innerHTML = data.map(a => {
-    const t = /^[A-ZÁÉÍÓÚÑ]/.test(a.texto) ? esc(a.texto) : `<strong>${esc(a.actor_nombre || 'Alguien')}</strong> ${esc(a.texto)}`;
-    const hora = new Date(a.created_at).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', timeZone:TZ_MX });
-    return `<div class="audit-row"><div class="audit-ico ${ACT_COL[a.modulo] || ''}"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg></div><div class="audit-text">${t}</div><div class="audit-time">${hora}</div></div>`;
-  }).join('');
 }
 
 async function cargarContratosVigentes(){
