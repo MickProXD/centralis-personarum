@@ -2296,6 +2296,7 @@ select.form-input option{background:var(--bg2)}
               <button class="ph-btn ml" data-cap="config" onclick="abrirAltaUsuario()">+ Nueva cuenta</button>
             </div>
             <div style="padding:10px 14px 4px;font-size:10px;color:var(--text3);line-height:1.5">Cada persona entra con su propio usuario y contraseña, protegida con verificación en dos pasos.</div>
+            <div style="padding:0 14px 10px"><input id="search-cfg-usr" type="text" placeholder="Buscar por nombre o usuario…" oninput="renderUsuariosConfigDebounced()" style="width:100%;max-width:280px;padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:var(--body);font-size:12px;outline:none"></div>
             <div id="cfg-usuarios-list"></div>
           </div>
         </div>
@@ -2960,7 +2961,7 @@ select.form-input option{background:var(--bg2)}
           <select class="form-input" id="ep-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
         <label class="form-lbl">Colaborador ligado <span style="font-weight:400;color:var(--text3)">(necesario para asistencia y camión)</span></label>
-        <select class="form-input" id="ep-colab"><option value="">Sin ligar</option></select>
+        <div id="ep-colab-wrap"><input type="hidden" id="ep-colab"></div>
       </div>
       <label class="form-lbl">Área</label>
       <select class="form-input" id="ep-area" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
@@ -3031,7 +3032,7 @@ select.form-input option{background:var(--bg2)}
           <select class="form-input" id="aps-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
         <label class="form-lbl">Expediente (colaborador) <span style="font-weight:400;color:var(--text3)">— si no eliges uno se crea uno nuevo automáticamente</span></label>
-        <select class="form-input" id="aps-colab" onchange="apsPrefillCurp()"><option value="">Sin ligar</option></select>
+        <div id="aps-colab-wrap"><input type="hidden" id="aps-colab"></div>
         <label class="form-lbl" style="margin-top:10px">CURP de la persona <span style="font-weight:400;color:var(--text3)">— será su contraseña de primer acceso</span></label>
         <input class="form-input" id="aps-curp" maxlength="18" autocomplete="off" style="text-transform:uppercase" placeholder="18 caracteres">
       </div>
@@ -3106,7 +3107,7 @@ select.form-input option{background:var(--bg2)}
           <select class="form-input" id="au-gerente" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
         </div>
         <label class="form-lbl">Expediente (colaborador) <span style="font-weight:400;color:var(--text3)">— si no eliges uno se crea uno nuevo automáticamente</span></label>
-        <select class="form-input" id="au-colab"><option value="">Sin ligar</option></select>
+        <div id="au-colab-wrap"><input type="hidden" id="au-colab"></div>
       </div>
       <div style="font-size:12px;color:var(--text2);background:var(--surface2,#f3f6f4);border-radius:8px;padding:10px 12px;margin:8px 0 10px;line-height:1.5">Al guardar, el sistema crea la cuenta con una contraseña aleatoria que nadie conoce y te muestra un <strong>código de desbloqueo</strong> (una sola vez). La persona entra a «Ya me aprobaron mi cuenta», escribe su correo y ese código, y el sistema le muestra su contraseña de un solo uso; al entrar tiene que crear la suya de inmediato.</div>
       <div class="form-err" id="err-au" style="margin-top:8px">—</div>
@@ -4823,6 +4824,7 @@ const MSG_PDF_INVALIDO = 'El archivo no es un PDF auténtico (firma binaria inv�
 // Handlers debounced para búsquedas (reemplazan oninput directo en el HTML)
 const renderFlotaDebounced    = debounce(renderFlota, 200);
 const renderColabDebounced    = debounce(renderColab, 200);
+const renderUsuariosConfigDebounced = debounce(renderUsuariosConfig, 200);
 const renderEquiposDebounced  = debounce(renderEquipos, 200);
 const globalSearchDebounced   = debounce(globalSearch, 250);
 
@@ -4941,11 +4943,14 @@ async function camposRol(p, sel){
   const { data: gerentes } = await sb.from('profiles').select('id,nombre,role').in('role',['administracion','supervisor','supervisor_regional']).eq('activo',true).order('nombre');
   const g = document.getElementById(p+'-gerente');
   if (g) g.innerHTML = '<option value="">Sin asignar</option>' + (gerentes||[]).map(x=>`<option value="${x.id}">${esc(x.nombre)} — ${esc(ROLES[x.role]?.label||x.role)}</option>`).join('');
-  const c = document.getElementById(p+'-colab');
-  if (c) c.innerHTML = '<option value="">' + (sel ? 'Sin ligar' : 'Crear expediente nuevo (automático)') + '</option>' + DB.colaboradores.map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('');
+  const cWrap = document.getElementById(p+'-colab-wrap');
+  if (cWrap){
+    const onSel = p === 'aps' ? apsPrefillCurp : null;
+    cWrap.innerHTML = finBuscador('', p+'-colab', DB.colaboradores.map(x=>[x.id, x.nombre]), sel?.colaborador_id || '',
+      sel ? 'Sin ligar' : 'Crear expediente nuevo (automático)', onSel);
+  }
   if (sel){
     if (g) g.value = sel.gerente_id || '';
-    if (c) c.value = sel.colaborador_id || '';
     const a = document.getElementById(p+'-areaadm'); if (a) a.value = sel.area_admin || 'finanzas';
   }
 }
@@ -6118,7 +6123,10 @@ async function renderUsuariosConfig(){
   if (!window.CFG_USR_TIPO) window.CFG_USR_TIPO = 'todos';
   const cuenta = k => k === 'todos' ? usuariosTodos.length : usuariosTodos.filter(u => tipoDe(u) === k).length;
   const chips = `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 10px">${TIPOS_CTA.filter(([k]) => k === 'todos' || cuenta(k) || window.CFG_USR_TIPO === k).map(([k, t]) => `<button class="btn sm ${window.CFG_USR_TIPO === k ? 'primary' : ''}" onclick="window.CFG_USR_TIPO='${k}';renderUsuariosConfig()">${t} · ${cuenta(k)}</button>`).join('')}</div>`;
-  const usuarios = window.CFG_USR_TIPO === 'todos' ? usuariosTodos : usuariosTodos.filter(u => tipoDe(u) === window.CFG_USR_TIPO);
+  let usuarios = window.CFG_USR_TIPO === 'todos' ? usuariosTodos : usuariosTodos.filter(u => tipoDe(u) === window.CFG_USR_TIPO);
+  const normUsr = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const qUsr = normUsr((document.getElementById('search-cfg-usr')||{}).value || '').trim();
+  if (qUsr) usuarios = usuarios.filter(u => normUsr(u.nombre).includes(qUsr) || normUsr(u.usuario).includes(qUsr));
   const esDir = esDireccionReal();
   const abiertas = {};
   if (esDir){ const { data: rs } = await sb.from('reset_password').select('id,user_id,estado,created_at,codigo_vence').in('estado', ['pendiente','autorizada']); (rs || []).forEach(r => { if (r.user_id) abiertas[r.user_id] = r; }); }
@@ -7162,10 +7170,10 @@ function finBuscador(l, id, opts, sel, vacio, onSelFn){
   const selegido = opts.find(([v]) => String(v) === String(sel ?? ''));
   window['_fbOpts_' + id] = opts;
   window['_fbOnSel_' + id] = onSelFn || null;
-  return `<label class="form-lbl">${l}</label>
+  return `${l ? `<label class="form-lbl">${l}</label>` : ''}
     <div style="position:relative;margin-bottom:10px">
       <input class="form-input" id="${id}-q" autocomplete="off" placeholder="${esc(vacio || 'Buscar…')}" value="${esc(selegido ? selegido[1] : '')}"
-        oninput="fbFiltrar('${id}')" onfocus="fbFiltrar('${id}')" onblur="setTimeout(()=>fbCerrar('${id}'),150)">
+        oninput="fbFiltrar('${id}')" onfocus="fbFiltrar('${id}')" onblur="setTimeout(()=>fbValidar('${id}'),150)">
       <input type="hidden" id="${id}" value="${esc(sel ?? '')}">
       <div id="${id}-drop" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;max-height:220px;overflow:auto;background:var(--bg1,#fff);border:1px solid var(--border);border-radius:8px;margin-top:2px;box-shadow:0 6px 18px rgba(0,0,0,.18)"></div>
     </div>`;
@@ -7190,6 +7198,25 @@ function fbElegir(id, v){
   const fn = window['_fbOnSel_' + id]; if (typeof fn === 'function') fn(v);
 }
 function fbCerrar(id){ const d = document.getElementById(id + '-drop'); if (d) d.style.display = 'none'; }
+// Al salir del campo: si el texto visible quedó vacío (lo borraron a propósito para "desligar"),
+// se limpia también el valor guardado. Si quedó un texto que no corresponde a ninguna opción
+// elegida (escribieron algo y se fueron sin hacer clic en una opción), se regresa al último
+// valor válido — así nunca queda un texto suelto sin un id real detrás.
+function fbValidar(id){
+  fbCerrar(id);
+  const q = document.getElementById(id + '-q'), hid = document.getElementById(id);
+  if (!q || !hid) return;
+  const opts = window['_fbOpts_' + id] || [];
+  const found = opts.find(([v]) => String(v) === String(hid.value || ''));
+  if (found && found[1] === q.value) return; // coincide con lo guardado: nada que hacer
+  if (q.value.trim() === ''){
+    if (!hid.value) return;
+    hid.value = '';
+    const fn = window['_fbOnSel_' + id]; if (typeof fn === 'function') fn('');
+  } else {
+    q.value = found ? found[1] : ''; // no eligieron de la lista: se revierte al texto del valor guardado
+  }
+}
 // Para fijar el valor de un finBuscador desde código (ej. al cambiar la unidad, precargar su
 // chofer asignado) — sin esto, un .value directo no actualiza el texto visible ni dispara nada.
 function fbTieneOpcion(id, v){ return (window['_fbOpts_' + id] || []).some(([vv]) => String(vv) === String(v)); }
@@ -8813,7 +8840,7 @@ async function abrirAprobarSolicitud(id){
   if (sugeridoOk && sugerido.area_admin){ const a = document.getElementById('aps-areaadm'); if (a) a.value = sugerido.area_admin; }
   const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
   const par = (DB.colaboradores || []).filter(c => norm(c.nombre) === norm(data.nombre));
-  if (par.length === 1) document.getElementById('aps-colab').value = par[0].id;
+  if (par.length === 1) fbSet('aps-colab', par[0].id);
   document.getElementById('aps-curp').value = '';
   apsPrefillCurp();
   document.getElementById('err-aps').classList.remove('show');
@@ -14211,16 +14238,35 @@ async function renderMantenimiento(){
   MANT.resp = {}; (rs || []).forEach(r => { (MANT.resp[r.informe_id] = MANT.resp[r.informe_id] || []).push(r); });
   if (ger){
     try { const tv = await sb.from('tolvas').select('*').order('numero'); MANT.tolvas = tv.data || []; } catch(e){ MANT.tolvas = []; }
-    await mantPrecargarFotos(MANT.sel || null);
-    return MANT.sel ? mantDetalleUnidad() : mantListaUnidades();
+    const vista = () => MANT.sel ? mantDetalleUnidad() : mantListaUnidades();
+    mantPrecargarFotosYActualizar(MANT.sel || null, vista);
+    return vista();
   }
   if (currentUser.role === 'mantenimiento' && MANT.tab === 'unidades'){
-    if (MANT.sel) await mantPrecargarFotos(MANT.sel);
-    return MANT.sel ? mantDetalleUnidad() : mantListaUnidades();
+    const vista = () => MANT.sel ? mantDetalleUnidad() : mantListaUnidades();
+    if (MANT.sel) mantPrecargarFotosYActualizar(MANT.sel, vista);
+    return vista();
   }
-  await mantPrecargarFotos(null);
-  if (currentUser.role === 'mantenimiento') mantVistaTaller(); else mantVistaChofer();
+  const vistaTallerChofer = () => currentUser.role === 'mantenimiento' ? mantVistaTaller() : mantVistaChofer();
+  mantPrecargarFotosYActualizar(null, vistaTallerChofer);
+  vistaTallerChofer();
   opBadges();
+}
+// Precarga las fotos (checklists, lavados, respuestas) SIN bloquear el primer pintado de la
+// pantalla — antes se hacía "await mantPrecargarFotos(...)" ANTES de pintar nada en #mant-body,
+// así que mientras se descargaban todas las miniaturas (puede ser bastante, sobre todo la
+// primera vez que entra alguien y nada está en caché) la pantalla se quedaba en blanco/sin
+// actualizar; solo con un reload volvía a aparecer la info porque para entonces los blobs ya
+// estaban en el caché en memoria (AV.blobs) de la sesión anterior. Ahora: se pinta la vista de
+// inmediato con lo que ya esté en caché (opMiniaturas() simplemente omite la foto que falte, no
+// truena) y, cuando termina de bajar las que faltaban, se vuelve a pintar la MISMA vista para que
+// esas miniaturas aparezcan — pero solo si la persona sigue en la pantalla de Mantenimiento (si ya
+// se fue a otra sección, no se repinta nada).
+function mantPrecargarFotosYActualizar(unidadId, vistaFn){
+  mantPrecargarFotos(unidadId).then(() => {
+    const pg = document.getElementById('page-mantenimiento');
+    if (pg && pg.classList.contains('active')) vistaFn();
+  });
 }
 /* Mantenimiento: pestañas «Por atender» y «Unidades» (checklists, lavados y solicitudes de toda la flota) */
 MANT.tab = 'atender';
