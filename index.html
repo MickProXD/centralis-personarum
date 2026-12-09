@@ -2964,6 +2964,11 @@ select.form-input option{background:var(--bg2)}
       <select class="form-input" id="ep-area" style="margin-bottom:10px"><option value="">Sin asignar</option></select>
       <label class="form-lbl">Bio-Nave</label>
       <select class="form-input" id="ep-bionave" style="margin-bottom:6px"><option value="">Sin asignar</option></select>
+      <div id="ep-permisos-modulo-wrap" style="display:none;margin:14px 0 2px;border-top:1px solid var(--border);padding-top:12px">
+        <label class="form-lbl" style="margin-bottom:2px">Permisos de módulo extra</label>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:8px">Solo Dirección los asigna — esto AGREGA acceso a un módulo puntual sin cambiar el rol, nunca quita lo que el rol ya ve.</div>
+        <div id="ep-permisos-modulo"></div>
+      </div>
       <div class="form-err" id="err-ep" style="margin-bottom:8px">—</div>
     </div>
     <div class="modal-foot">
@@ -4959,15 +4964,34 @@ function esAyudanteGeneral(){
   const c = (DB.colaboradores || []).find(x => x.id === currentUser.colaboradorId);
   return !!c && (c.puesto === 'Ayudante general' || c.perfilOperativo === 'ayudante_general');
 }
-function can(cap){ return !!caps()[cap]; }
+// 'fleet' y 'equipos' son los capability-keys que ya usa el código (botones de Flota y de
+// Equipos CEL) — se alían aquí al módulo correspondiente para que can('fleet')/can('equipos')
+// también respeten el permiso extra, sin tener que buscar cada botón uno por uno.
+const CAP_ALIAS_MODULO = { fleet:'flota', equipos:'equipos' };
+function can(cap){ return !!caps()[cap] || (CAP_ALIAS_MODULO[cap] && tienePermisoModulo(CAP_ALIAS_MODULO[cap],'lectura_escritura')); }
 
-/* ── Permisos de módulo extra por persona (9-dic-2026) ──
+/* ── Permisos de módulo extra por persona (9-dic-2026, v2 — catálogo completo) ──
    Dirección le puede dar a CUALQUIER cuenta, sin tocarle el rol, acceso de solo lectura o de
-   lectura y escritura a un módulo puntual (hoy: Combustible, Documentos de unidad, Rutas).
-   Esto solo AGREGA — nunca le quita nada a nadie de lo que su rol ya ve. El RLS de cada
-   módulo (y, para Rutas, el RPC solicitar_ruta_dia) hace cumplir lo mismo del lado del
-   servidor: esto de aquí solo decide qué botones/páginas se muestran. */
-const MODULOS_ASIGNABLES = { combustible:'Combustible', documentos:'Documentos (de unidad)', rutas:'Rutas' };
+   lectura y escritura a un módulo operativo puntual. Esto solo AGREGA — nunca le quita nada a
+   nadie de lo que su rol ya ve. El RLS de cada módulo (funciones compartidas como mant_ve()/
+   mant_gestiona(), fin_puede_ver()/fin_es_captura(), is_bandeja_role(), o políticas directas)
+   hace cumplir lo mismo del lado del servidor: esto de aquí solo decide qué botones/páginas
+   se muestran. Quedan fuera a propósito (siguen solo por rol): Personal/Asistencias/Permisos
+   legales (datos de RH), Sites/Geocercas (ya tienen su propio dueño por site), Reportes/KPIs/
+   Compliance/Auditoría/Configuración (mezclan datos de personal o son de gobierno del sistema),
+   y Procesos (ya tiene su propio sistema de áreas — dirigido_a). */
+const MODULOS_ASIGNABLES = {
+  flota:         { label:'Flota (unidades)',        grupo:'Flota y unidades' },
+  documentos:    { label:'Documentos de unidad',     grupo:'Flota y unidades' },
+  equipos:       { label:'Equipos móviles (CEL)',    grupo:'Flota y unidades' },
+  rutas:         { label:'Rutas',                    grupo:'Operación' },
+  mantenimiento: { label:'Mantenimiento',            grupo:'Operación' },
+  preventivo:    { label:'Mantenimiento preventivo', grupo:'Operación' },
+  casetas:       { label:'Casetas',                  grupo:'Operación' },
+  bandeja:       { label:'Bandeja de Monitoreo',     grupo:'Monitoreo y combustible' },
+  combustible:   { label:'Combustible',              grupo:'Monitoreo y combustible' },
+  finanzas:      { label:'Control de gastos',        grupo:'Administración' },
+};
 function aplicarPermisosModuloExtra(caps){
   const extra = Object.keys(DB.permisosModulo || {});
   if (!extra.length) return caps;
@@ -6088,42 +6112,13 @@ async function renderUsuariosConfig(){
       <div class="doc-name" style="${u.activo?'':'opacity:.5'}">${esc(u.nombre)} <span style="color:var(--text3);font-weight:400">· ${esc(u.usuario)}</span></div>
       <div class="doc-meta">${ROLES[u.role]?.label||u.role} · ${colabDe(u) ? 'Ligada a ' + esc(colabDe(u).puesto) : 'Sin colaborador ligado'} · ${u.activo?'Activo':'Desactivado'}</div>
     </div>
-    ${u.id !== currentUser.userId ? `<button class="btn sm" onclick="abrirEditarPerfil('${u.id}')" style="margin-right:4px">Editar</button>${esDir ? `<button class="btn sm" onclick="abrirPermisosModulo('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Darle acceso extra a un módulo puntual, sin cambiarle el rol">Permisos</button>` : ''}${esDir ? `<button class="btn sm ${abiertas[u.id]?.estado==='pendiente'?'primary':''}" onclick="abrirResetPassword('${u.id}','${esc(u.nombre)}','${abiertas[u.id]?.id||''}','${abiertas[u.id]?.estado||''}')" style="margin-right:4px" title="Autorizar que esta persona restablezca su contraseña">Contraseña${abiertas[u.id]?.estado==='pendiente'?' (pidió)':''}</button>${abiertas[u.id]?.estado==='pendiente' ? `<button class="btn sm danger" onclick="rechazarResetPassword('${abiertas[u.id].id}','${esc(u.nombre)}')" style="margin-right:4px">Rechazar</button>` : ''}` : ''}${u.debe_cambiar_password && esDir ? `<button class="btn sm" onclick="reemitirCodigoCuenta('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Aún no entra: genera un código nuevo para desbloquear su contraseña">Nuevo código</button>` : ''}<button class="btn sm" onclick="confirmarResetMFA('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Si perdió acceso a su autenticador">Restablecer 2FA</button><button class="btn sm ${u.activo?'danger':''}" onclick="toggleUsuario('${u.id}', ${u.activo})">${u.activo?'Desactivar':'Reactivar'}</button>` : '<span class="tag b">Tu cuenta</span>'}
+    ${u.id !== currentUser.userId ? `<button class="btn sm" onclick="abrirEditarPerfil('${u.id}')" style="margin-right:4px">Editar</button>${esDir ? `<button class="btn sm ${abiertas[u.id]?.estado==='pendiente'?'primary':''}" onclick="abrirResetPassword('${u.id}','${esc(u.nombre)}','${abiertas[u.id]?.id||''}','${abiertas[u.id]?.estado||''}')" style="margin-right:4px" title="Autorizar que esta persona restablezca su contraseña">Contraseña${abiertas[u.id]?.estado==='pendiente'?' (pidió)':''}</button>${abiertas[u.id]?.estado==='pendiente' ? `<button class="btn sm danger" onclick="rechazarResetPassword('${abiertas[u.id].id}','${esc(u.nombre)}')" style="margin-right:4px">Rechazar</button>` : ''}` : ''}${u.debe_cambiar_password && esDir ? `<button class="btn sm" onclick="reemitirCodigoCuenta('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Aún no entra: genera un código nuevo para desbloquear su contraseña">Nuevo código</button>` : ''}<button class="btn sm" onclick="confirmarResetMFA('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Si perdió acceso a su autenticador">Restablecer 2FA</button><button class="btn sm ${u.activo?'danger':''}" onclick="toggleUsuario('${u.id}', ${u.activo})">${u.activo?'Desactivar':'Reactivar'}</button>` : '<span class="tag b">Tu cuenta</span>'}
   </div>`).join('');
 }
 
-/* ── Permisos de módulo por persona (9-dic-2026) — solo Dirección los asigna ──
-   Deja darle a CUALQUIER cuenta acceso extra a un módulo puntual (Combustible, Documentos
-   de unidad, Rutas), con solo lectura o lectura y escritura, sin tocarle el rol. Nunca quita
-   nada: lo que su rol ya ve, lo sigue viendo igual. */
-async function abrirPermisosModulo(userId, nombre){
-  if (!esDireccionReal()) { toast('Sin permiso — solo Dirección asigna permisos de módulo','error'); return; }
-  const { data, error } = await sb.from('permisos_modulo_usuario').select('modulo,nivel').eq('user_id', userId);
-  if (error){ toast(error.message,'error'); return; }
-  const actuales = {}; (data||[]).forEach(p => actuales[p.modulo] = p.nivel);
-  const cuerpo = `<div style="font-size:12px;color:var(--text3);margin-bottom:10px">Esto solo AGREGA acceso — nunca le quita a <strong>${esc(nombre)}</strong> lo que su rol ya ve en Bio-centralis.</div>` +
-    Object.keys(MODULOS_ASIGNABLES).map(m => finSelect(MODULOS_ASIGNABLES[m], 'pm-'+m,
-      [['lectura','Solo lectura'], ['lectura_escritura','Lectura y escritura']], actuales[m] || '', 'Sin acceso extra')).join('');
-  finModal('Permisos de módulo · ' + nombre, cuerpo, () => guardarPermisosModulo(userId, nombre), 'Guardar');
-}
-async function guardarPermisosModulo(userId, nombre){
-  const filas = Object.keys(MODULOS_ASIGNABLES).map(m => ({ modulo:m, nivel:(document.getElementById('pm-'+m)?.value || '') }));
-  const aBorrar = filas.filter(f => !f.nivel).map(f => f.modulo);
-  const aGuardar = filas.filter(f => f.nivel);
-  if (aBorrar.length){
-    const { error } = await sb.from('permisos_modulo_usuario').delete().eq('user_id', userId).in('modulo', aBorrar);
-    if (error) return finErr(error.message);
-  }
-  if (aGuardar.length){
-    const { error } = await sb.from('permisos_modulo_usuario').upsert(
-      aGuardar.map(f => ({ user_id:userId, modulo:f.modulo, nivel:f.nivel, otorgado_por:currentUser.userId, updated_at:new Date().toISOString() })),
-      { onConflict:'user_id,modulo' }
-    );
-    if (error) return finErr(error.message);
-  }
-  await audit('config', `Permisos de módulo actualizados para ${esc(nombre)}`, 'b');
-  toast('Permisos guardados','success');
-}
+/* Permisos de módulo por persona (9-dic-2026): el editor vive fusionado dentro de
+   "Editar cuenta" — ver renderGridPermisosModulo()/guardarPermisosModuloDesdeGrid() más abajo,
+   junto a abrirEditarPerfil()/guardarEdicionPerfil(). */
 
 function abrirAltaUsuario(){
   if (!can('config')) { toast('Sin permiso','error'); return; }
@@ -6248,8 +6243,57 @@ async function abrirEditarPerfil(id){
   await camposRol('ep', u);
   document.getElementById('ep-area').value = u.area_id || '';
   document.getElementById('ep-bionave').value = u.bio_nave_id || '';
+
+  const wrap = document.getElementById('ep-permisos-modulo-wrap');
+  if (esDireccionReal() && u.id !== currentUser.userId){
+    const { data: pm } = await sb.from('permisos_modulo_usuario').select('modulo,nivel').eq('user_id', id);
+    const actuales = {}; (pm||[]).forEach(p => actuales[p.modulo] = p.nivel);
+    renderGridPermisosModulo(actuales);
+    wrap.style.display = '';
+  } else {
+    wrap.style.display = 'none';
+  }
+
   document.getElementById('err-ep').classList.remove('show');
   openModal('modal-editar-perfil');
+}
+
+/* Grid "Permisos de módulo extra" — estilo tabla simple (módulo + nivel), agrupado por área
+   de la plataforma. Reemplaza al viejo modal separado "Permisos" (9-dic-2026, v2): ahora vive
+   fusionado dentro de "Editar cuenta", con el catálogo completo de módulos operativos. */
+function renderGridPermisosModulo(actuales){
+  const grupos = {};
+  Object.entries(MODULOS_ASIGNABLES).forEach(([m,info]) => { (grupos[info.grupo] = grupos[info.grupo] || []).push([m,info]); });
+  document.getElementById('ep-permisos-modulo').innerHTML = Object.entries(grupos).map(([grupo, mods]) => `
+    <div style="margin-bottom:10px">
+      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--text3);margin-bottom:5px">${esc(grupo)}</div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center">
+        ${mods.map(([m,info]) => `
+          <div style="font-size:12px;color:var(--text1)">${esc(info.label)}</div>
+          <select class="form-input" id="ep-pm-${m}" style="margin-bottom:0;font-size:11.5px;padding:5px 8px;min-width:168px">
+            <option value="">Sin acceso extra</option>
+            <option value="lectura"${actuales[m]==='lectura'?' selected':''}>Lectura</option>
+            <option value="lectura_escritura"${actuales[m]==='lectura_escritura'?' selected':''}>Lectura y escritura</option>
+          </select>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+async function guardarPermisosModuloDesdeGrid(userId){
+  const filas = Object.keys(MODULOS_ASIGNABLES).map(m => ({ modulo:m, nivel:(document.getElementById('ep-pm-'+m)?.value || '') }));
+  const aBorrar = filas.filter(f => !f.nivel).map(f => f.modulo);
+  const aGuardar = filas.filter(f => f.nivel);
+  if (aBorrar.length){
+    const { error } = await sb.from('permisos_modulo_usuario').delete().eq('user_id', userId).in('modulo', aBorrar);
+    if (error) throw error;
+  }
+  if (aGuardar.length){
+    const { error } = await sb.from('permisos_modulo_usuario').upsert(
+      aGuardar.map(f => ({ user_id:userId, modulo:f.modulo, nivel:f.nivel, otorgado_por:currentUser.userId, updated_at:new Date().toISOString() })),
+      { onConflict:'user_id,modulo' }
+    );
+    if (error) throw error;
+  }
 }
 
 async function guardarEdicionPerfil(){
@@ -6259,6 +6303,10 @@ async function guardarEdicionPerfil(){
   const bio_nave_id = document.getElementById('ep-bionave').value || null;
   const { error } = await sb.from('profiles').update({ role, area_id, bio_nave_id, ...leerCamposRol('ep') }).eq('id', _epUsuarioId);
   if (error){ document.getElementById('err-ep').textContent = error.message; document.getElementById('err-ep').classList.add('show'); return; }
+  if (document.getElementById('ep-permisos-modulo-wrap').style.display !== 'none'){
+    try { await guardarPermisosModuloDesdeGrid(_epUsuarioId); }
+    catch(e){ document.getElementById('err-ep').textContent = 'Perfil guardado, pero los permisos de módulo fallaron: '+e.message; document.getElementById('err-ep').classList.add('show'); return; }
+  }
   await audit('config', `Perfil de cuenta actualizado (rol: ${role})`, 'a');
   closeModal('modal-editar-perfil');
   _epUsuarioId = null;
@@ -13885,7 +13933,7 @@ const MANT_NIVEL = { ok:['g','Sin fallas'], atencion:['a','Requiere atención'],
 
 const opEsDireccion = () => currentUser.role === 'direccion_ceo';
 const opEsAdminOp = () => currentUser.role === 'administrativo' && currentUser.areaAdmin === 'operativa';
-const mantEsGerencia = () => currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional' || opEsDireccion() || opEsAdminOp();
+const mantEsGerencia = () => currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional' || opEsDireccion() || opEsAdminOp() || tienePermisoModulo('mantenimiento','lectura_escritura');
 const mantPuedeLlenar = () => currentUser.role === 'chofer' || opEsDireccion();
 const opFechaHora = iso => new Date(iso).toLocaleString('es-MX', { timeZone:TZ_MX, day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
 
