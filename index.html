@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="pre-auth">
 <head>
 <script>try{var _t=localStorage.getItem('bc-tema');if(_t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
 <meta charset="UTF-8">
@@ -992,6 +992,14 @@ select.form-input option{background:var(--bg2)}
   }
   .mb-chip svg{width:14px;height:14px;flex-shrink:0}
 }
+
+/* ── 10-dic-2026 · Seguridad: nada de la interfaz se ve antes de iniciar sesión ──
+   La etiqueta <html> nace con la clase "pre-auth". Mientras la tenga, todo lo que
+   cuelga del <body> queda invisible, salvo la pantalla de acceso, el aviso de
+   "cargando sesión" y los toasts. La clase se quita en cargarPerfilYActivarSesion()
+   (cuando ya hay sesión y perfil válidos) y se vuelve a poner en cerrarSesion(),
+   para que lo que quedó pintado de la sesión anterior tampoco se vea. */
+html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not(script):not(style){visibility:hidden !important}
 </style>
 </head>
 <body>
@@ -4999,6 +5007,28 @@ const renderEquiposDebounced  = debounce(renderEquipos, 200);
 const globalSearchDebounced   = debounce(globalSearch, 250);
 
 // Escape HTML — previene XSS en todo render con datos capturados por el usuario
+/* 10-dic-2026 · Seguridad (XSS): las descripciones de la bitácora de auditoría se guardan
+   con algo de HTML (<strong>) y se pintan con innerHTML. Si en una descripción entra un
+   nombre escrito por un usuario (por ejemplo su nombre en "Mi cuenta") con código como
+   <img onerror=...>, ese código se ejecutaría en la sesión de Dirección al abrir la bitácora.
+   auditHtml() lee la descripción dentro de un <template> (ahí el navegador NO ejecuta nada
+   ni carga imágenes) y la vuelve a armar conservando solo texto, <strong> y <br>. */
+function auditHtml(desc){
+  const t = document.createElement('template');
+  t.innerHTML = String(desc ?? '');
+  const out = [];
+  const walk = n => n.childNodes.forEach(ch => {
+    if (ch.nodeType === 3) out.push(esc(ch.nodeValue));            // texto: siempre escapado
+    else if (ch.nodeType === 1){
+      const tag = ch.tagName.toLowerCase();
+      if (tag === 'br') out.push('<br>');
+      else if (tag === 'strong' || tag === 'b'){ out.push('<strong>'); walk(ch); out.push('</strong>'); }
+      else walk(ch);                                                  // otra etiqueta: se quita, se queda su texto
+    }
+  });
+  walk(t.content);
+  return out.join('');
+}
 function esc(str){
   if (str === null || str === undefined) return '';
   return String(str)
@@ -6152,6 +6182,7 @@ async function cargarPerfilYActivarSesion(){
   chatIniciar(); vivoIniciar(); /* versionVigilar() desactivado: duplicaba el aviso de nueva versión ya cubierto por verIniciar()/sesTarjeta en pantalla completa */ limitarRolesPorJerarquia();
   cargaSesion(true);
   document.getElementById('login-screen').style.display = 'none';
+  document.documentElement.classList.remove('pre-auth'); // 10-dic-2026: ya hay sesión → se muestra la interfaz
   const un=document.getElementById('sb-uname'); if(un) un.textContent = currentUser.name;
   const ur=document.getElementById('sb-urole'); if(ur) ur.textContent = ROLES[currentUser.role]?.label || currentUser.role;
   ['sb-av','sb-av2'].forEach(i=>{const a=document.getElementById(i); if(a) a.textContent = currentUser.initials;});
@@ -6179,10 +6210,14 @@ async function cargarPerfilYActivarSesion(){
   await verificarPasswordForzado();
   await actualizarIconoPasswordSidebar();
 
-  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida();
+  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida(profile);
 }
 
-async function abrirCuestionarioBienvenida(){
+/* 10-dic-2026 · Arreglo: esta función usaba "profile", pero esa variable solo existe
+   dentro de cargarPerfilYActivarSesion(). Al llegar a "if (!profile.rama)" el navegador
+   lanzaba un error y el cuestionario de bienvenida nunca se abría para cuentas nuevas.
+   Ahora quien la llama le pasa el perfil como parámetro. */
+async function abrirCuestionarioBienvenida(profile){
   const { data: areas } = await sb.from('areas').select('*').order('nombre');
   const { data: bionaves } = await sb.from('bio_naves').select('*').order('nombre');
   const areaSel = document.getElementById('bv-area');
@@ -6234,6 +6269,7 @@ function cerrarSesion(motivo){
   _sesionActiva = false;
   if (motivo !== 'inactividad' && motivo !== 'expirada') bioQuitar();
   sb.auth.signOut();
+  document.documentElement.classList.add('pre-auth'); // 10-dic-2026: oculta lo que quedó pintado de la sesión que se cierra
   closeAllModals();
   const scr = document.getElementById('login-screen');
   scr.style.display = 'flex';
@@ -7016,7 +7052,8 @@ async function guardarMiCuenta(){
   if (!usuario || !/^[a-z0-9._-]{3,}$/.test(usuario)) return fail('Usuario: mínimo 3 caracteres, solo minúsculas/números/punto/guion');
   if (!correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) return fail('Correo inválido');
   const { error } = await sb.from('profiles').update({ nombre, usuario, correo_contacto: correo }).eq('id', currentUser.userId);
-  if (error){ fail(error.message); return; }
+  // 10-dic-2026: la base ya no permite dos cuentas con el mismo correo (código 23505 = valor repetido)
+  if (error){ fail(error.code === '23505' ? 'Ese correo o usuario ya lo usa otra cuenta' : error.message); return; }
   currentUser.name = nombre;
   document.getElementById('sb-uname').textContent = nombre;
   closeModal('modal-mi-cuenta');
@@ -9795,7 +9832,7 @@ function renderExpHist(){
   if (!c) return;
   const items = DB.auditoria.filter(a => a.desc.includes(c.nombre));
   if (items.length === 0) document.getElementById('exp-hist').innerHTML = '<div class="empty" style="padding:24px"><div class="empty-sub">Sin eventos en el historial.</div></div>';
-  else document.getElementById('exp-hist').innerHTML = items.map(a=>`<div class="history-row"><div class="dt">${new Date(a.ts).toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}</div><div class="desc">${a.desc}</div></div>`).join('');
+  else document.getElementById('exp-hist').innerHTML = items.map(a=>`<div class="history-row"><div class="dt">${new Date(a.ts).toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}</div><div class="desc">${auditHtml(a.desc)}</div></div>`).join('');
 }
 
 function editarColabId(id){ currentColabId = String(id); editarColab(); }
@@ -16454,7 +16491,7 @@ function renderAuditoria(){
     <div class="audit-row">
       <div class="audit-dot ${a.color||'g'}"></div>
       <div class="audit-content">
-        <div class="audit-desc">${a.desc}</div>
+        <div class="audit-desc">${auditHtml(a.desc)}</div>
         <div class="audit-meta">${new Date(a.ts).toLocaleString('es-MX')} · ${a.tipo} · ${a.role||'admin_total'}</div>
       </div>
     </div>
