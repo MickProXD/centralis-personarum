@@ -2590,10 +2590,19 @@ select.form-input option{background:var(--bg2)}
       <input class="form-input" id="permiso-nombre" placeholder="Ej. Autorización SEMARNAT residuos peligrosos">
       <label class="form-lbl">Tipo</label>
       <select class="form-input" id="permiso-tipo"><option>Ambiental (SEMARNAT)</option><option>Licencia de funcionamiento</option><option>Permiso SCT/SICT</option><option>Protección civil</option><option>Municipal/Estatal</option><option>Otro</option></select>
+      <label class="form-lbl">Número / folio oficial</label>
+      <input class="form-input" id="permiso-numero" placeholder="Ej. PRES/20201130/1529/3265/2023">
       <label class="form-lbl">Emisor / autoridad</label>
       <input class="form-input" id="permiso-emisor" placeholder="Autoridad que lo emite">
+      <label class="form-lbl">Fecha de emisión</label>
+      <input class="form-input" type="date" id="permiso-emision">
       <label class="form-lbl">Fecha de vigencia</label>
       <input class="form-input" type="date" id="permiso-vig">
+      <label class="form-lbl">Estado</label>
+      <select class="form-input" id="permiso-estatus"><option value="vigente">Vigente</option><option value="en_tramite">En trámite (renovación)</option><option value="sin_confirmar">Sin confirmar</option><option value="vencido">Vencido</option></select>
+      <label class="form-lbl" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="permiso-tercero"> Es de un proveedor o sitio de destino (no nuestro)</label>
+      <label class="form-lbl">De dónde sale el dato / notas</label>
+      <input class="form-input" id="permiso-fuente" placeholder="Ej. Oficio del 3-mar-2023, carpeta Permisos">
       <label class="form-lbl">Documento PDF</label>
       <div class="doc-upload-row" style="margin-top:0">
         <input type="file" id="permiso-fi" accept=".pdf" style="display:none" onchange="handlePermisoFile(this)">
@@ -8714,10 +8723,14 @@ async function renderPermisos(){
     if (DB.permisos.length === 0) legBody.innerHTML = emptyPermiso('Sin permisos legales registrados');
     else legBody.innerHTML = DB.permisos.map(p=>{
       const {cls,txt} = nivelDias(diasHasta(p.vigencia));
-      const tienePDF = p.dataUrl || docFiles['permiso-'+p.id];
+      const tienePDF = p.storagePath || p.dataUrl || docFiles['permiso-'+p.id];
+      /* Etiqueta de estado: "En trámite" o "Sin confirmar" se muestran aunque la
+         fecha diga vencido, para no confundir un refrendo pendiente con un olvido. */
+      const ETQ = { en_tramite:'En trámite', sin_confirmar:'Sin confirmar', vencido:'Vencido', vigente:'Vigente', por_vencer:'Por vencer' };
+      const extra = [p.numero, p.tercero?'Proveedor/destino':null, ETQ[p.estatus]||null].filter(Boolean).map(esc).join(' · ');
       return `<div class="doc-row">
         <div class="doc-ico ${cls==='cr'?'crit':cls==='w'?'warn':'ok'}"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 14 14"><path d="M7 1l5 2v3c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/></svg></div>
-        <div style="flex:1"><div class="doc-name">${esc(p.nombre)}</div><div class="doc-meta">${esc(p.emisor)||'—'} · ${esc(p.tipo)||'Legal'}${p.vigencia?' · Vence '+esc(p.vigencia):''}</div></div>
+        <div style="flex:1"><div class="doc-name">${esc(p.nombre)}</div><div class="doc-meta">${esc(p.emisor)||'—'} · ${esc(p.tipo)||'Legal'}${p.vigencia?' · Vence '+esc(p.vigencia):''}</div>${extra?`<div class="doc-meta">${extra}</div>`:''}${p.notas?`<div class="doc-meta" style="opacity:.8">${esc(p.notas)}</div>`:''}</div>
         <div class="doc-dias ${cls}">${txt}</div>
         ${tienePDF?`<button class="btn sm" onclick="verPermiso('${p.id}')" style="margin-left:8px">Ver</button>`:''}
         <button class="btn sm" onclick="eliminarPermiso('${p.id}')" style="margin-left:4px;color:var(--red)">✕</button>
@@ -8742,17 +8755,39 @@ async function guardarPermiso(){
   if (!can('permisosLegales')){ toast('Sin permiso','error'); return; }
   const nombre = document.getElementById('permiso-nombre').value.trim();
   if (!nombre){ toast('El nombre del permiso es obligatorio','error'); return; }
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  /* 11-dic-2026: antes solo se guardaban nombre, tipo y vigencia; el emisor que
+     escribías se perdía. Ahora se guarda todo lo que pide el formulario. */
   const reg = {
-    descripcion: nombre, tipo: document.getElementById('permiso-tipo').value,
-    vigencia: document.getElementById('permiso-vig').value || null
+    descripcion: nombre, tipo: val('permiso-tipo'),
+    numero: val('permiso-numero') || null,
+    autoridad: val('permiso-emisor') || null,
+    emision: val('permiso-emision') || null,
+    vigencia: val('permiso-vig') || null,
+    estatus: val('permiso-estatus') || 'sin_confirmar',
+    es_de_tercero: !!document.getElementById('permiso-tercero')?.checked,
+    fuente: val('permiso-fuente') || null,
+    created_by: currentUser?.userId || null
   };
-  // PENDIENTE (siguiente bloque): subir el PDF del permiso a Storage (bucket "permisos").
+  /* El PDF se sube al bucket privado "permisos" (solo Dirección puede leerlo).
+     Si la subida falla, no se guarda el registro, para no dejar un permiso
+     que dice tener archivo y no lo tiene. */
+  if (permisoFile){
+    try {
+      reg.storage_path = await subirArchivoStorage('permisos', `${Date.now()}-${permisoFile.name}`, permisoFile);
+      reg.nombre_archivo = permisoFile.name;
+    } catch(e){ toast('No se pudo subir el PDF: '+(e.message||e),'error'); return; }
+  }
   const { error } = await sb.from('permisos').insert(reg);
-  if (error){ toast(error.message,'error'); return; }
-  await audit('permiso', `Permiso legal registrado: <strong>${esc(nombre)}</strong>`, 'b');
+  if (error){
+    if (reg.storage_path) await sb.storage.from('permisos').remove([reg.storage_path]);
+    toast(error.message,'error'); return;
+  }
+  await audit('permiso', `Permiso legal registrado: <strong>${esc(nombre)}</strong>${reg.numero?' · '+esc(reg.numero):''}`, 'b');
   await registrarEvento('alta_permiso', 'permisos');
   closeModal('modal-permiso');
-  ['permiso-nombre','permiso-emisor','permiso-vig'].forEach(i=>document.getElementById(i).value='');
+  ['permiso-nombre','permiso-numero','permiso-emisor','permiso-emision','permiso-vig','permiso-fuente'].forEach(i=>{ const el=document.getElementById(i); if (el) el.value=''; });
+  const ter=document.getElementById('permiso-tercero'); if (ter) ter.checked=false;
   const fn=document.getElementById('permiso-fn'); fn.textContent='Sin archivo'; fn.classList.remove('has');
   permisoFile = null;
   await cargarPermisosSupabase();
@@ -8763,11 +8798,22 @@ async function guardarPermiso(){
 async function cargarPermisosSupabase(){
   const { data, error } = await sb.from('permisos').select('*').order('created_at', { ascending:false });
   if (error){ toast('Error cargando Permisos: '+error.message,'error'); return; }
-  DB.permisos = (data||[]).map(p=>({ id:p.id, nombre:p.descripcion, tipo:p.tipo, vigencia:p.vigencia }));
+  /* Se mapean también las columnas nuevas (11-dic-2026). "emisor" se llena con
+     "autoridad" porque así lo llama la pantalla desde antes. */
+  DB.permisos = (data||[]).map(p=>({ id:p.id, nombre:p.descripcion, tipo:p.tipo, vigencia:p.vigencia, emision:p.emision,
+    numero:p.numero, emisor:p.autoridad, jurisdiccion:p.jurisdiccion, estatus:p.estatus, tercero:!!p.es_de_tercero,
+    fuente:p.fuente, notas:p.notas, obligaciones:p.obligaciones, storagePath:p.storage_path }));
 }
-function verPermiso(id){
+async function verPermiso(id){
   const p = DB.permisos.find(p=>String(p.id)===String(id));
   if (!p) return;
+  /* Si el PDF está en Storage se abre con un enlace firmado de 60 s
+     (el bucket es privado; el enlace caduca solo). */
+  if (p.storagePath){
+    try { window.open(await urlFirmadaStorage('permisos', p.storagePath, 60), '_blank', 'noopener'); }
+    catch(e){ toast('No se pudo abrir el PDF: '+(e.message||e),'error'); }
+    return;
+  }
   const blob = docFiles['permiso-'+id] || (p.dataUrl ? dataUrlToBlob(p.dataUrl) : null);
   if (!blob){ toast('Archivo no disponible','error'); return; }
   const url = URL.createObjectURL(blob); window.open(url,'_blank','noopener'); setTimeout(()=>URL.revokeObjectURL(url),120000);
