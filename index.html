@@ -1663,16 +1663,18 @@ select.form-input option{background:var(--bg2)}
         <select id="filter-puesto" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos los puestos</option><option>Chofer</option><option>Auxiliar</option><option>Supervisor</option><option>Administrativo</option></select>
         <select id="filter-estatus" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos</option><option value="activo">Activos</option><option value="baja">Bajas</option></select>
         <select id="filter-site" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todas las sedes</option></select>
+        <div id="colab-vista-toggle"></div>
         <div class="ml" style="display:flex;gap:8px">
           <button class="btn primary" data-min-role="supervisor" onclick="openModal('modal-alta-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta colaborador</button>
           <button class="btn danger" data-min-role="admin" onclick="openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 11 11"><path d="M2 9l7-7M9 9L2 2"/></svg>Baja colaborador</button>
           <button class="btn danger btn-sol-baja" style="display:none" onclick="solicitarBajaRH()">Solicitar baja a RH</button>
         </div>
       </div>
-      <div class="panel" id="colab-panel">
+      <div class="panel" id="colab-tabla-panel">
         <div class="ctbl-hdr"><div></div><div></div><div class="col-h">Colaborador</div><div class="col-h">Puesto</div><div class="col-h">Sede</div><div class="col-h">Unidad</div><div class="col-h">Docs</div><div class="col-h">Estatus</div></div>
         <div id="colab-body"></div>
       </div>
+      <div id="colab-cards" style="display:none"></div>
     </div>
 
     <!-- EXPEDIENTE -->
@@ -1759,12 +1761,14 @@ select.form-input option{background:var(--bg2)}
         <input id="search-unidad" type="text" placeholder="Buscar por BAK, marca o modelo..." oninput="renderFlotaDebounced()" style="flex:1;max-width:240px;padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:var(--body);font-size:12px;outline:none">
         <select id="filter-estatus-flota" onchange="renderFlota()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos</option><option value="activo">Activo</option><option value="taller">En taller</option><option value="baja">Baja temporal</option></select>
         <select id="filter-tipo-flota" onchange="renderFlota()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos los tipos</option><option>Recolector</option><option>Hooklift</option><option>Skiploader</option><option>Compactador</option></select>
+        <div id="flota-vista-toggle"></div>
         <button class="btn primary ml" data-min-role="supervisor" onclick="openModal('modal-alta-unidad')"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta unidad</button>
       </div>
-      <div class="panel">
+      <div class="panel" id="flota-tabla-panel">
         <div class="ftbl-hdr"><div></div><div class="col-h">BAK</div><div class="col-h">Unidad</div><div class="col-h">Tipo</div><div class="col-h">Chofer</div><div class="col-h">Estatus</div><div class="col-h" style="text-align:center;font-size:8px">Póliza</div><div class="col-h" style="text-align:center;font-size:8px">Verif.</div><div class="col-h" style="text-align:center;font-size:8px">Circ.</div></div>
         <div id="flota-body"></div>
       </div>
+      <div id="flota-cards" style="display:none"></div>
       <div class="row" id="flota-leyenda" style="gap:12px;margin-top:8px">
         <div class="leg"><div class="pip ok" style="margin:0"></div><span style="font-family:var(--head);font-size:10px;font-weight:700;color:var(--text2)">Vigente</span></div>
         <div class="leg"><div class="pip w" style="margin:0"></div><span style="font-family:var(--head);font-size:10px;font-weight:700;color:var(--text2)">Próximo</span></div>
@@ -2095,7 +2099,16 @@ select.form-input option{background:var(--bg2)}
       <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Procesos</div>
       <button class="btn primary ml" id="btn-nuevo-proceso" onclick="abrirNuevoProceso()">+ Nuevo proceso</button>
     </div>
-    <div id="procesos-list" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div id="procesos-list"></div>
+  </div>
+
+  <!-- DETALLE DE PROCESO -->
+  <div id="page-procesodetalle" class="page fadein">
+    <div class="row" style="margin-bottom:14px"><button class="btn" onclick="nav('procesos',null)">← Procesos</button></div>
+    <div class="panel" style="padding:20px;max-width:720px;margin:0 auto">
+      <div id="proceso-detalle-titulo" style="font-family:var(--head);font-size:16px;font-weight:900;color:var(--text);margin-bottom:10px">—</div>
+      <div id="proceso-detalle-body"></div>
+    </div>
   </div>
 
     <!-- KPIs Y DIRECCIÓN -->
@@ -8013,7 +8026,7 @@ function expandirSubgrupoDe(page){
 // Mapa de títulos de página, usado por nav() para el topbar y por el shell
 // móvil (tabbar inferior + hoja "Más") para mostrar etiquetas consistentes
 // sin duplicar esta lista en dos sitios.
-const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos' };
+const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos', procesodetalle:'Proceso' };
 
 // Iconos (paths SVG, mismo trazo que el sidebar) para las páginas que más
 // aparecen en las primeras posiciones de CAPS[rol].pages — se usan tanto en
@@ -8059,7 +8072,7 @@ function nav(page, el){
   cerrarMenuMovil();
   marcarInicioModulo(page);
   // Guardia de seguridad por rol (las sub-vistas heredan acceso de su página padre)
-  const subvistas = ['expediente','unidad','sitedetail','ajustes'];
+  const subvistas = ['expediente','unidad','sitedetail','ajustes','procesodetalle'];
   if (!subvistas.includes(page) && !paginasNav().includes(page)){
     toast('Tu rol no tiene acceso a esa sección','error');
     page = paginasNav()[0] || 'dashboard'; el = null;
@@ -8077,7 +8090,7 @@ function nav(page, el){
     }
     window._movPagPrev = page;
   }
-  const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page;
+  const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page==='procesodetalle' ? 'procesos' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
   const titles = PAGE_TITLES;
@@ -8106,6 +8119,7 @@ function nav(page, el){
   if (page === 'dashboard') renderDashboard();
   if (page === 'kpis') renderKPIs();
   if (page === 'procesos') renderProcesos();
+  if (page === 'procesodetalle') renderProcesoDetalle();
   if (page === 'muro'){ renderMuro(); pintarContactos(); }
   if (page === 'finanzas') renderFinanzas();
   if (page === 'miasistencia') renderMiAsistencia();
@@ -9465,6 +9479,50 @@ function renderBodegasConfig(){
   }).join('');
 }
 
+/* ── Toggle de vista filas/tarjetas, reutilizable por cualquier módulo con listado ──
+   Genera dos botones (filas/tarjetas); el módulo que lo usa debe exponer una función
+   "<modulo>CambiarVista(v)" (ej. flotaCambiarVista, colabCambiarVista). */
+function vistaToggleHtml(modulo, actual){
+  const b = (v, path, titulo) => `<button class="btn sm ${actual===v?'primary':''}" title="${titulo}" onclick="${modulo}CambiarVista('${v}')"><svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16">${path}</svg></button>`;
+  return `<div style="display:flex;gap:4px">${
+    b('filas','<rect x="2" y="3" width="12" height="2.3" rx="1"/><rect x="2" y="6.8" width="12" height="2.3" rx="1"/><rect x="2" y="10.6" width="12" height="2.3" rx="1"/>','Ver en filas')
+  }${
+    b('tarjetas','<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>','Ver en tarjetas')
+  }</div>`;
+}
+let COLAB_VISTA = 'filas';
+function colabCambiarVista(v){ COLAB_VISTA = v; renderColab(); }
+/* Busca, en el directorio de avatares ya cargado (AV.dir), si el colaborador "colabId"
+   tiene una cuenta de usuario vinculada (profiles.colaborador_id) — si la tiene, devuelve
+   su userId para que avatarHtml() muestre su foto real; si no, devuelve null (iniciales). */
+function colabUserId(colabId){
+  const e = Object.values(AV.dir || {}).find(u => String(u.colaborador_id) === String(colabId));
+  return e ? e.id : null;
+}
+function renderColabCards(list){
+  const cont = document.getElementById('colab-cards');
+  if (!cont) return;
+  if (!list.length){
+    cont.innerHTML = '<div class="empty" style="padding:36px"><div class="empty-title" style="font-size:12px">Sin colaboradores</div><div class="empty-sub">Da de alta el primer colaborador.</div></div>';
+    return;
+  }
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${list.map(c => {
+    const docsOk = getColabDocStatus(c);
+    const u = c.unidadId ? DB.unidades.find(x=>x.id===c.unidadId) : null;
+    const site = c.siteId ? DB.sites.find(s=>s.id===c.siteId) : null;
+    const uid = colabUserId(c.id);
+    return `<div class="panel" onclick="abrirExpedienteColab('${c.id}')" style="padding:14px;margin:0;cursor:pointer;${c.estatus==='baja'?'opacity:.55':''}">
+      <div style="display:flex;align-items:center;gap:8px">${avatarHtml(uid, c.nombre, 40)}
+        <div style="min-width:0;flex:1">
+          <div style="font-family:var(--head);font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nombre)}</div>
+          <div style="font-size:10px;color:var(--text3)">${esc(c.puesto)}</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px">${site?esc(site.nombre):'Sin sede'}${u?' · '+esc(u.bak):''}</div>
+      <div style="display:flex;gap:4px;margin-top:8px"><span class="tag ${docsOk.color}">${docsOk.label}</span><span class="tag ${c.estatus==='activo'?'g':'r'}">${c.estatus}</span></div>
+    </div>`;
+  }).join('')}</div>`;
+}
 function renderColab(){
   const fp = (document.getElementById('filter-puesto')||{}).value || '';
   const fe = (document.getElementById('filter-estatus')||{}).value || '';
@@ -9479,6 +9537,13 @@ function renderColab(){
     if (fq && !norm(c.nombre).includes(fq)) return false;
     return true;
   });
+  const tog = document.getElementById('colab-vista-toggle'); if (tog) tog.innerHTML = vistaToggleHtml('colab', COLAB_VISTA);
+  const tablaPanel = document.getElementById('colab-tabla-panel');
+  const cardsPanel = document.getElementById('colab-cards');
+  const enTarjetas = COLAB_VISTA === 'tarjetas';
+  if (tablaPanel) tablaPanel.style.display = enTarjetas ? 'none' : '';
+  if (cardsPanel) cardsPanel.style.display = enTarjetas ? '' : 'none';
+  if (enTarjetas){ renderColabCards(list); applyRoleVisibility(); return; }
   const body = document.getElementById('colab-body');
   if (!body) return;
   if (list.length === 0) {
@@ -10133,6 +10198,25 @@ async function guardarUnidad(){
   toast(eraEdicion?'Unidad actualizada':'Unidad registrada','success');
 }
 
+let FLOTA_VISTA = 'filas';
+function flotaCambiarVista(v){ FLOTA_VISTA = v; renderFlota(); }
+function renderFlotaCards(list){
+  const cont = document.getElementById('flota-cards');
+  if (!cont) return;
+  if (!list.length){
+    cont.innerHTML = '<div class="empty" style="padding:36px"><div class="empty-title" style="font-size:12px">Sin unidades registradas</div><div class="empty-sub">Usa "Alta unidad" para agregar la primera unidad.</div></div>';
+    return;
+  }
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${list.map(u => {
+    const chofer = DB.colaboradores.find(c=>c.unidadId===u.id && c.estatus==='activo');
+    const color = u.estatus==='activo' ? 'var(--green)' : u.estatus==='taller' ? 'var(--amber)' : 'var(--red)';
+    return `<div class="panel" onclick="abrirExpedienteUnidad('${u.id}')" style="padding:14px;margin:0;cursor:pointer;border-left:4px solid ${color}">
+      <div style="display:flex;align-items:center;gap:8px"><div style="font-family:var(--head);font-weight:900;font-size:14px">${esc(u.bak)}</div><span class="tag ${u.estatus==='activo'?'g':u.estatus==='taller'?'a':'r'}" style="margin-left:auto">${esc(u.estatus)}</span></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">${esc(u.marca||'')} ${esc(u.modelo||'')} · ${esc(u.tipo||'—')}</div>
+      <div style="font-size:11.5px;color:var(--text2);margin-top:8px">${chofer?esc(chofer.nombre.split(' ').slice(0,2).join(' ')):'Sin chofer'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
 function renderFlota(){
   const q = (document.getElementById('search-unidad')||{}).value||'';
   const fe = (document.getElementById('filter-estatus-flota')||{}).value||'';
@@ -10149,8 +10233,15 @@ function renderFlota(){
   const esOp = currentUser.role === 'chofer';
   const tb = document.getElementById('flota-toolbar'); if (tb) tb.style.display = esOp ? 'none' : '';
   document.getElementById('page-flota')?.classList.toggle('ftbl-op', esOp);
-  const ley = document.getElementById('flota-leyenda'); if (ley) ley.style.display = esOp ? 'none' : '';
   if (esOp && DB.asig === undefined){ DB.asig = null; cargarAsignaciones().then(() => renderFlota()); }
+  const tog = document.getElementById('flota-vista-toggle'); if (tog) tog.innerHTML = esOp ? '' : vistaToggleHtml('flota', FLOTA_VISTA);
+  const tablaPanel = document.getElementById('flota-tabla-panel');
+  const cardsPanel = document.getElementById('flota-cards');
+  const enTarjetas = FLOTA_VISTA === 'tarjetas' && !esOp;
+  const ley = document.getElementById('flota-leyenda'); if (ley) ley.style.display = (esOp || enTarjetas) ? 'none' : '';
+  if (tablaPanel) tablaPanel.style.display = enTarjetas ? 'none' : '';
+  if (cardsPanel) cardsPanel.style.display = enTarjetas ? '' : 'none';
+  if (enTarjetas){ renderFlotaCards(list); applyRoleVisibility(); return; }
   const body = document.getElementById('flota-body');
   if (!body) return;
   if (list.length===0){
@@ -12354,7 +12445,10 @@ async function guardarProceso(){
   }
   tempProcesoFile = null;
   closeModal('modal-proceso');
-  renderProcesos();
+  // Si se editó desde la página de detalle (renderProcesoDetalle), refresca esa misma
+  // vista en vez de la lista — de lo contrario el detalle se queda con el texto viejo.
+  if (document.getElementById('page-procesodetalle')?.classList.contains('active')) renderProcesoDetalle();
+  else renderProcesos();
 }
 
 function eliminarProceso(id, titulo){
@@ -12363,7 +12457,8 @@ function eliminarProceso(id, titulo){
     if (error){ toast(error.message,'error'); return; }
     await audit('config', `Proceso <strong>${esc(titulo)}</strong> eliminado`, 'r');
     toast('Proceso eliminado','info');
-    renderProcesos();
+    // El proceso ya no existe: si estábamos en su página de detalle, regresa a la lista.
+    nav('procesos', null);
   });
 }
 
@@ -12387,25 +12482,37 @@ async function renderProcesos(){
     cont.innerHTML = '<div class="empty" style="padding:30px"><div class="empty-sub">Sin procesos registrados aún. Usa "+ Nuevo proceso" para crear el primero.</div></div>';
     return;
   }
+  // Tarjeta condensada: solo título + área/audiencia ("a qué corresponde"). El contenido
+  // completo, el PDF y las acciones de editar/eliminar viven ahora en la página de detalle
+  // (renderProcesoDetalle) — se abre al hacer click en la tarjeta (ver abrirProceso()).
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${data.map(p => `
+    <div class="panel" onclick="abrirProceso('${p.id}')" style="padding:14px;margin:0;cursor:pointer">
+      <span class="tag b">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span>
+      <div style="font-family:var(--head);font-weight:800;font-size:13px;margin-top:6px">${esc(p.titulo)}</div>
+      ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-top:6px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
+    </div>`).join('')}</div>`;
+}
+
+let PROCESO_SEL = null;
+function abrirProceso(id){ PROCESO_SEL = id; nav('procesodetalle', null); }
+async function renderProcesoDetalle(){
+  const titEl = document.getElementById('proceso-detalle-titulo');
+  const cont = document.getElementById('proceso-detalle-body');
+  const { data: p, error } = await sb.from('procesos').select('*').eq('id', PROCESO_SEL).single();
+  if (error || !p){ toast('Proceso no encontrado','error'); return nav('procesos', null); }
   const esRhODireccion = currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
-  cont.innerHTML = data.map(p => {
-    const puedeEditar = esRhODireccion || p.creado_por === currentUser.userId;
-    return `<div class="panel" style="padding:14px">
-      <div style="display:flex;align-items:flex-start;gap:10px">
-        <span class="tag b" style="flex-shrink:0">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span>
-        <div style="flex:1;min-width:0">
-          <div style="font-family:var(--head);font-weight:800;font-size:13px">${esc(p.titulo)}</div>
-          <div style="font-size:10px;color:var(--text3);margin:2px 0 6px">Por ${esc(p.creado_por_nombre||'—')} · ${new Date(p.created_at).toLocaleDateString('es-MX')}</div>
-          ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-bottom:6px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
-          ${p.contenido ? `<div style="font-size:12px;color:var(--text2);white-space:pre-wrap">${esc(p.contenido)}</div>` : ''}
-        </div>
-        <div style="flex-shrink:0;display:flex;gap:4px">
-          ${p.storage_path ? `<button class="btn sm" onclick="verProcesoArchivo('${p.storage_path}')">Ver PDF</button>` : ''}
-          ${puedeEditar ? `<button class="btn sm" onclick="editarProceso('${p.id}')">Editar</button><button class="btn sm danger" onclick="eliminarProceso('${p.id}','${esc(p.titulo)}')">🗑</button>` : ''}
-        </div>
-      </div>
+  const puedeEditar = esRhODireccion || p.creado_por === currentUser.userId;
+  if (titEl) titEl.textContent = p.titulo;
+  document.getElementById('tb-title').textContent = p.titulo;
+  cont.innerHTML = `
+    <div style="margin-bottom:8px"><span class="tag b">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span></div>
+    <div style="font-size:10px;color:var(--text3);margin-bottom:10px">Por ${esc(p.creado_por_nombre||'—')} · ${new Date(p.created_at).toLocaleDateString('es-MX')}</div>
+    ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-bottom:12px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
+    ${p.contenido ? `<div style="font-size:13px;color:var(--text2);white-space:pre-wrap;line-height:1.6">${esc(p.contenido)}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:18px">
+      ${p.storage_path ? `<button class="btn" onclick="verProcesoArchivo('${p.storage_path}')">Ver PDF</button>` : ''}
+      ${puedeEditar ? `<button class="btn" onclick="editarProceso('${p.id}')">Editar</button><button class="btn danger" onclick="eliminarProceso('${p.id}','${esc(p.titulo)}')">🗑 Eliminar</button>` : ''}
     </div>`;
-  }).join('');
 }
 
 /* ── Muro de publicaciones — solo RH/Dirección publican, todos ven ── */
