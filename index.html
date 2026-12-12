@@ -1288,14 +1288,6 @@ select.form-input option{background:var(--bg2)}
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M10.5 2.5a3.5 3.5 0 00-3.2 4.8L2.5 12.1a1.3 1.3 0 001.8 1.8l4.8-4.8a3.5 3.5 0 004.8-3.2l-2.2 2.2-2-.5-.5-2 2.2-2.2c-.3-.2-.6-.9-.9-.9z"/></svg>
           Mantenimiento <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
         </div>
-        <div class="sb-item" data-page="combustible" onclick="nav('combustible',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
-          Combustibles
-        </div>
-        <div class="sb-item" data-page="preventivo" onclick="nav('preventivo',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
-          Mantenimiento preventivo <span id="bdg-preventivo" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
-        </div>
         <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
           Bandeja de Monitoreo <span id="bdg-bandeja" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
@@ -1997,24 +1989,83 @@ select.form-input option{background:var(--bg2)}
     <div id="seg-bar"></div><div id="seg-body"></div><div id="seg-extra" style="display:none"></div>
   </div>
 
-  <!-- INFORME DE MANTENIMIENTO -->
-  <div id="page-mantenimiento" class="page fadein" style="max-width:820px;margin:0 auto">
+  <!-- MANTENIMIENTO (unificado 12-dic-2026: General + Preventivo + Combustibles viven aquí
+       como pestañas de un solo módulo — antes eran 3 accesos independientes en el sidebar y
+       en el shell móvil; Marco pidió que dejaran de aparecer como módulos separados. Qué
+       pestañas se muestran sigue dependiendo, sin tocar nada más, de caps().pages (rol +
+       permisos de módulo extra v2) — ver mantTabsDisponibles(). -->
+  <div id="page-mantenimiento" class="page fadein">
     <div class="row" style="margin-bottom:14px"><div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento</div></div>
-    <div id="mant-body"></div>
+    <div id="mant-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"></div>
+
+    <div id="mant-pane-general" style="max-width:820px;margin:0 auto">
+      <div id="mant-body"></div>
+    </div>
+
+    <div id="mant-pane-preventivo" style="max-width:900px;margin:0 auto">
+      <div class="metrics c4" style="margin-bottom:14px">
+        <div class="kpi-card mcard r"><div class="mcard-lbl">Atrasadas</div><div class="mcard-val" id="prev-kpi-atrasado">0</div></div>
+        <div class="kpi-card mcard a"><div class="mcard-lbl">Próximas (30 días)</div><div class="mcard-val" id="prev-kpi-proximo">0</div></div>
+        <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
+        <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
+      </div>
+      <div class="row" style="margin-bottom:10px" data-cap="fleet">
+        <button class="btn primary ml" onclick="abrirAgregarPreventivo()">+ Agregar unidad al programa</button>
+      </div>
+      <div id="prev-body"></div>
+    </div>
+
+    <div id="mant-pane-combustible">
+      <div class="metrics c4">
+        <div class="mcard g"><div class="mcard-lbl">Autorizaciones del mes</div><div class="mcard-val" id="comb-m-total">0</div><div class="mcard-sub" id="comb-m-total-sub">—</div></div>
+        <div class="mcard b"><div class="mcard-lbl">Litros autorizados (mes)</div><div class="mcard-val" id="comb-m-litros">0</div><div class="mcard-sub">Suma del mes en curso</div></div>
+        <div class="mcard a"><div class="mcard-lbl">Pendientes de confirmar</div><div class="mcard-val" id="comb-m-pend">0</div><div class="mcard-sub">Cargas sin folio/ticket</div></div>
+        <div class="mcard"><div class="mcard-lbl">Confirmadas (mes)</div><div class="mcard-val" id="comb-m-conf">0</div><div class="mcard-sub">Con litros y ticket capturados</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
+          <div class="ph-title">Autorizaciones de combustible</div>
+          <input class="search-input" id="comb-search" placeholder="Buscar folio, unidad, operador…" oninput="renderCombustible()" style="width:200px">
+          <select class="form-input" id="comb-filter-estatus" onchange="renderCombustible()" style="width:150px;padding:5px 8px;font-size:11px">
+            <option value="">Todos los estatus</option>
+            <option value="pendiente">Pendientes de confirmar</option>
+            <option value="confirmada">Confirmadas</option>
+          </select>
+          <button class="ph-btn primary ml" data-cap="fleet" data-mod="combustible" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
+        </div>
+        <!-- Cabecera de tabla -->
+        <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
+          <div></div>
+          <div>Folio</div>
+          <div>Unidad / Operador</div>
+          <div>Estación</div>
+          <div>Litros aut. / conf.</div>
+          <div>Fecha / hora</div>
+          <div>Estatus</div>
+        </div>
+        <div id="comb-body"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- MANTENIMIENTO PREVENTIVO (programa de servicios por unidad: aceite/filtros/lavado y engrasado) -->
-  <div id="page-preventivo" class="page fadein" style="max-width:900px;margin:0 auto">
-    <div class="row" style="margin-bottom:14px">
-      <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento preventivo</div>
+  <!-- Agregar unidad al programa de mantenimiento preventivo (unidades sin fila en bg_preventivos) -->
+  <div class="overlay" id="modal-agregar-preventivo" onclick="if(event.target===this)closeModal('modal-agregar-preventivo')">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Agregar unidad al programa</div>
+        <button class="modal-close" onclick="closeModal('modal-agregar-preventivo')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-lbl">Unidad</label>
+        <select class="form-input" id="agr-prev-unidad"></select>
+        <div class="empty-sub" id="agr-prev-vacio" style="display:none;padding:8px 0">Todas las unidades activas ya tienen programa de mantenimiento preventivo cargado.</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('modal-agregar-preventivo')">Cancelar</button>
+        <button class="btn primary" onclick="confirmarAgregarPreventivo()">Continuar</button>
+      </div>
     </div>
-    <div class="metrics c4" style="margin-bottom:14px">
-      <div class="kpi-card mcard r"><div class="mcard-lbl">Atrasadas</div><div class="mcard-val" id="prev-kpi-atrasado">0</div></div>
-      <div class="kpi-card mcard a"><div class="mcard-lbl">Próximas (30 días)</div><div class="mcard-val" id="prev-kpi-proximo">0</div></div>
-      <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
-      <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
-    </div>
-    <div id="prev-body"></div>
   </div>
 
   <!-- SOLICITUDES OPERATIVAS -->
@@ -2166,43 +2217,6 @@ select.form-input option{background:var(--bg2)}
           <button class="ph-btn primary ml" data-cap="equipos" onclick="solNuevaEquipo()">+ Nueva solicitud</button>
         </div>
         <div id="sol-equipo-body" style="padding:14px"></div>
-      </div>
-    </div>
-
-    <!-- COMBUSTIBLES ─ módulo unificado de BioCombustibles dentro de Bio-centralis (dic 2026).
-         Chofer ve solo sus propias autorizaciones (RLS por unidad); los roles de flota
-         (monitoreo/supervisor/supervisor_regional/direccion_ceo, cap "fleet") ven y
-         gestionan todas, pueden crear nuevas autorizaciones y confirmar la carga. -->
-    <div id="page-combustible" class="page fadein">
-      <div class="metrics c4">
-        <div class="mcard g"><div class="mcard-lbl">Autorizaciones del mes</div><div class="mcard-val" id="comb-m-total">0</div><div class="mcard-sub" id="comb-m-total-sub">—</div></div>
-        <div class="mcard b"><div class="mcard-lbl">Litros autorizados (mes)</div><div class="mcard-val" id="comb-m-litros">0</div><div class="mcard-sub">Suma del mes en curso</div></div>
-        <div class="mcard a"><div class="mcard-lbl">Pendientes de confirmar</div><div class="mcard-val" id="comb-m-pend">0</div><div class="mcard-sub">Cargas sin folio/ticket</div></div>
-        <div class="mcard"><div class="mcard-lbl">Confirmadas (mes)</div><div class="mcard-val" id="comb-m-conf">0</div><div class="mcard-sub">Con litros y ticket capturados</div></div>
-      </div>
-      <div class="panel">
-        <div class="ph">
-          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
-          <div class="ph-title">Autorizaciones de combustible</div>
-          <input class="search-input" id="comb-search" placeholder="Buscar folio, unidad, operador…" oninput="renderCombustible()" style="width:200px">
-          <select class="form-input" id="comb-filter-estatus" onchange="renderCombustible()" style="width:150px;padding:5px 8px;font-size:11px">
-            <option value="">Todos los estatus</option>
-            <option value="pendiente">Pendientes de confirmar</option>
-            <option value="confirmada">Confirmadas</option>
-          </select>
-          <button class="ph-btn primary ml" data-cap="fleet" data-mod="combustible" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
-        </div>
-        <!-- Cabecera de tabla -->
-        <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
-          <div></div>
-          <div>Folio</div>
-          <div>Unidad / Operador</div>
-          <div>Estación</div>
-          <div>Litros aut. / conf.</div>
-          <div>Fecha / hora</div>
-          <div>Estatus</div>
-        </div>
-        <div id="comb-body"></div>
       </div>
     </div>
 
@@ -5200,6 +5214,26 @@ function tienePermisoModulo(modulo, nivelMin){
   return true; // pidieron 'lectura': cualquier nivel asignado ya la cubre
 }
 
+/* ── Páginas "de navegación" (12-dic-2026) ──
+   Combustibles y Mantenimiento preventivo dejaron de ser accesos independientes:
+   ahora viven como pestañas dentro de Mantenimiento (pedido de Marco — "deben existir
+   dentro de mantenimiento, no en módulos separados"). Esta función es la ÚNICA fuente
+   para construir sidebar/tabbar/chips/"Más": toma caps().pages (que sigue intacto, con
+   el mismo rol + permisos de módulo extra v2 de siempre) y colapsa 'combustible' y
+   'preventivo' en 'mantenimiento'. Nada que dependa de caps().pages directamente para
+   otra cosa (gates de botones, badges, RLS) se toca. */
+const MANT_SUBPAGINAS = ['combustible', 'preventivo'];
+function paginasNav(){
+  const p = caps().pages;
+  const tieneSub = MANT_SUBPAGINAS.some(s => p.includes(s));
+  const base = p.filter(x => !MANT_SUBPAGINAS.includes(x));
+  if (tieneSub && !base.includes('mantenimiento')){
+    const idx = p.findIndex(x => MANT_SUBPAGINAS.includes(x));
+    base.splice(Math.min(idx, base.length), 0, 'mantenimiento');
+  }
+  return base;
+}
+
 // Mapa legacy: traduce los viejos data-min-role del HTML v6 al nuevo modelo
 function canDo(minRole){
   switch(minRole){
@@ -5255,6 +5289,7 @@ function colaboradoresVisibles(){
 function applyRoleVisibility(){
   document.querySelectorAll('.btn-sol-baja').forEach(el => { el.style.display = (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional') ? '' : 'none'; });
   const allowed = caps().pages;
+  const navAllowed = paginasNav(); // sidebar/mobile: combustible+preventivo colapsados en mantenimiento
   document.querySelectorAll('[data-min-role]').forEach(el => {
     el.classList.toggle('hidden-by-role', !canDo(el.getAttribute('data-min-role')));
   });
@@ -5265,7 +5300,7 @@ function applyRoleVisibility(){
   });
   document.querySelectorAll('.sb-item').forEach(it => {
     const page = it.getAttribute('data-page');
-    if (page) it.classList.toggle('hidden-by-role', !allowed.includes(page));
+    if (page) it.classList.toggle('hidden-by-role', !navAllowed.includes(page));
   });
   // Ocultar secciones del sidebar cuyos items quedaron todos ocultos
   // Bio-Muro es la pantalla inicial de todos los perfiles excepto RH y Dirección: va primero en el menú
@@ -7798,7 +7833,7 @@ function mbIcon(page){ return MB_ICONS[page] || MB_ICON_DEFAULT; }
 function renderMobileTabbar(){
   const bar = document.getElementById('mb-tabbar'), sheetList = document.getElementById('mb-sheet-list');
   if (!bar || !sheetList || !currentUser || !currentUser.role) return;
-  const pages = (caps().pages || []).filter(p => PAGE_TITLES[p]); // ignora páginas sin título conocido
+  const pages = (paginasNav() || []).filter(p => PAGE_TITLES[p]); // ignora páginas sin título conocido
   const primarias = pages.slice(0, 4), resto = pages.slice(4);
   bar.innerHTML = primarias.map(p => `
     <button class="mb-tab" data-page="${p}" onclick="nav('${p}',null)">
@@ -7914,7 +7949,7 @@ function renderAvisosCarouselHtml(avisos){
 async function renderMobileHomeHeader(){
   const box = document.getElementById('mb-home-header');
   if (!box || !currentUser || !currentUser.role) return;
-  const pages = (caps().pages || []).filter(p => PAGE_TITLES[p]);
+  const pages = (paginasNav() || []).filter(p => PAGE_TITLES[p]);
   const chips = pages.slice(4, 10); // los 4 primeros ya están en la tabbar; estos son el siguiente nivel
 
   let scoreHtml = null;
@@ -8025,9 +8060,9 @@ function nav(page, el){
   marcarInicioModulo(page);
   // Guardia de seguridad por rol (las sub-vistas heredan acceso de su página padre)
   const subvistas = ['expediente','unidad','sitedetail','ajustes'];
-  if (!subvistas.includes(page) && !caps().pages.includes(page)){
+  if (!subvistas.includes(page) && !paginasNav().includes(page)){
     toast('Tu rol no tiene acceso a esa sección','error');
-    page = caps().pages[0] || 'dashboard'; el = null;
+    page = paginasNav()[0] || 'dashboard'; el = null;
   }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.sb-item').forEach(i => i.classList.remove('active'));
@@ -8079,7 +8114,7 @@ function nav(page, el){
   if (page === 'manual') renderManual();
   if (page === 'ajustes') renderAjustes();
   if (page === 'seguridad'){ renderSeg(); renderRojosMuro(); }
-  if (page === 'mantenimiento'){ MANT.sel = null; renderMantenimiento(); }
+  if (page === 'mantenimiento'){ MANT.sel = null; renderMantenimientoTabs(); }
   if (page === 'solicitudes') renderSolicitudes();
   if (page === 'insignias') renderInsignias();
   if (page === 'equipoasis') renderEquipoAsistencia();
@@ -8087,9 +8122,7 @@ function nav(page, el){
   if (page === 'auditoria'){ renderAuditoria(); renderInformeMonitoreo(); }
   if (page === 'configuracion') renderConfig();
   if (page === 'equipos') renderEquipos();
-  if (page === 'combustible') renderCombustible();
   if (page === 'bandeja') renderBandeja();
-  if (page === 'preventivo') renderPreventivo();
   if (page === 'casetas') renderCasetas();
   closeDot3All();
 }
@@ -10072,10 +10105,18 @@ async function guardarUnidad(){
     await audit('edit', `Edición de unidad <strong>${esc(bak)}</strong>`, 'b');
     editingUnidadId = null;
   } else {
-    const { error } = await sb.from('unidades').insert(payload);
+    const { data: nueva, error } = await sb.from('unidades').insert(payload).select('id').single();
     if (error){ toast(error.message,'error'); return; }
     await audit('alta', `Alta de unidad <strong>${esc(bak)}</strong> (${esc(jurisdiccion)})`, 'g');
     await registrarEvento('alta_unidad', 'flota');
+    // 12-dic-2026: toda unidad nueva entra también al programa de mantenimiento preventivo
+    // (con sus datos en blanco, cae en "Sin datos / revisar") — antes nadie la insertaba ahí,
+    // así que una unidad nueva simplemente nunca aparecía en esa pantalla hasta cargarla a mano
+    // desde otra parte, y no había desde dónde hacerlo. Si falla, no bloquea el alta de la unidad.
+    if (nueva?.id){
+      const { error: errPrev } = await sb.from('bg_preventivos').insert({ unidad_id: nueva.id });
+      if (errPrev) console.warn('No se pudo crear el programa de mantenimiento preventivo de la nueva unidad:', errPrev.message);
+    }
   }
 
   // PENDIENTE (siguiente bloque): subir póliza/verificación/tarjeta de
@@ -11980,7 +12021,7 @@ function calPreventivosDia(d){
     arr.map(p => {
       const dias = prevDias(p.siguiente);
       const est = dias < 0 ? `<span class="tag r">Atrasado ${Math.abs(dias)}d</span>` : dias <= 7 ? '<span class="tag a">Próximo</span>' : '<span class="tag b">Programado</span>';
-      return `<div class="doc-row"${puedeIr?` style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('preventivo',null)"`:''}><div style="flex:1"><div class="doc-name">${esc(_calUniMap[p.unidad_id] || 'Unidad')}</div></div>${est}</div>`;
+      return `<div class="doc-row"${puedeIr?` style="cursor:pointer" onclick="closeModal('modal-dia-calendario');irMantTab('preventivo')"`:''}><div style="flex:1"><div class="doc-name">${esc(_calUniMap[p.unidad_id] || 'Unidad')}</div></div>${est}</div>`;
     }).join('') + '</div>';
 }
 function calLavadosDia(d){
@@ -11989,7 +12030,7 @@ function calLavadosDia(d){
   const est = l => l.estado === 'completado' ? (l.revision_estado === 'por_revisar' ? '<span class="tag a">Por revisar</span>' : '<span class="tag g">Con check</span>') : l.estado === 'incumplido' ? '<span class="tag r">Incumplido</span>' : '<span class="tag b">Pendiente</span>';
   return `<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><div style="font-family:var(--head);font-weight:800;font-size:12px;margin-bottom:6px">Lavados programados</div>` +
     arr.map(l => `<div class="doc-row"><div style="flex:1"><div class="doc-name">${l.tolva_id ? 'Tolva ' + esc(l.tolva_numero || '') : esc(_calUniMap[l.unidad_id] || 'Unidad')}</div><div class="doc-meta">${esc(l.chofer_nombre || '—')}</div></div>${est(l)}</div>`).join('') +
-    (puedeIr && arr.some(l => l.revision_estado === 'por_revisar') ? `<button class="btn sm primary" style="margin-top:8px" onclick="closeModal('modal-dia-calendario');nav('mantenimiento',null)">Ir a dar check</button>` : '') + '</div>';
+    (puedeIr && arr.some(l => l.revision_estado === 'por_revisar') ? `<button class="btn sm primary" style="margin-top:8px" onclick="closeModal('modal-dia-calendario');irMantTab('general')">Ir a dar check</button>` : '') + '</div>';
 }
 
 /* ── Notas de calendario — Dirección, RH y Administración agregan ──
@@ -14578,8 +14619,11 @@ async function abrirHistorialPreventivo(unidadId){
 
 function abrirPreventivo(unidadId){
   if (!can('fleet')) return;
-  const r = PREV.rows.find(x => x.unidad_id === unidadId); if (!r) return;
-  const u = PREV.unidades[unidadId];
+  // Si la unidad todavía no tiene fila en bg_preventivos (unidad nueva, o nunca se cargó su
+  // programa) se abre igual el modal con valores en blanco — guardarPreventivo() hace upsert,
+  // así que esto también sirve para CREAR el registro, no solo editarlo.
+  const r = PREV.rows.find(x => x.unidad_id === unidadId) || { unidad_id:unidadId };
+  const u = PREV.unidades[unidadId]; if (!u) return;
   document.getElementById('prev-modal-titulo').textContent = `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim();
   document.getElementById('prev-modal-obs').textContent = r.observaciones || '';
   document.getElementById('prev-ultimo').value = r.ultimo_servicio || '';
@@ -14613,13 +14657,77 @@ async function guardarPreventivo(){
     observaciones: document.getElementById('prev-observaciones').value.trim() || null,
     updated_at: new Date().toISOString()
   };
-  const { error } = await sb.from('bg_preventivos').update(payload).eq('unidad_id', unidadId);
+  // upsert (no update): así sirve tanto para editar una fila existente como para crear la
+  // de una unidad que todavía no tenía programa cargado (ver abrirPreventivo/abrirAgregarPreventivo).
+  const { error } = await sb.from('bg_preventivos').upsert({ unidad_id:unidadId, ...payload }, { onConflict:'unidad_id' });
   if (error){ toast(error.message, 'error'); return; }
   const u = PREV.unidades[unidadId];
   await audit('mantenimiento', `Mantenimiento preventivo actualizado: <strong>${esc(u?.bak || '')}</strong>`, 'b');
   closeModal('modal-preventivo');
   toast('Guardado', 'success');
   renderPreventivo();
+}
+
+// "+ Agregar unidad al programa" (12-dic-2026) — antes no existía ninguna forma de CARGAR
+// el programa de mantenimiento preventivo de una unidad nueva: abrirPreventivo() solo
+// encontraba unidades que YA tenían fila en bg_preventivos (PREV.rows.find). Una unidad sin
+// fila simplemente nunca aparecía en esta pantalla. Este botón resuelve exactamente eso:
+// lista las unidades activas que todavía no tienen programa y abre el mismo modal para cargarlo.
+async function abrirAgregarPreventivo(){
+  if (!can('fleet')) return;
+  const [uni, pv] = await Promise.all([
+    sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak'),
+    sb.from('bg_preventivos').select('unidad_id')
+  ]);
+  const conProgram = new Set((pv.data || []).map(r => r.unidad_id));
+  const faltantes = (uni.data || []).filter(u => u.estatus !== 'baja' && !conProgram.has(u.id));
+  const sel = document.getElementById('agr-prev-unidad');
+  sel.innerHTML = faltantes.map(u => `<option value="${u.id}">${esc(u.bak)} — ${esc(u.marca||'')} ${esc(u.modelo||'')}</option>`).join('');
+  sel.style.display = faltantes.length ? '' : 'none';
+  document.getElementById('agr-prev-vacio').style.display = faltantes.length ? 'none' : '';
+  openModal('modal-agregar-preventivo');
+}
+function confirmarAgregarPreventivo(){
+  const unidadId = document.getElementById('agr-prev-unidad').value; if (!unidadId) return;
+  closeModal('modal-agregar-preventivo');
+  // Asegura que la unidad exista en PREV.unidades aunque no se haya visto en renderPreventivo() todavía
+  if (!PREV.unidades[unidadId]){
+    const opt = document.querySelector(`#agr-prev-unidad option[value="${unidadId}"]`);
+    if (opt) PREV.unidades[unidadId] = { id:unidadId, bak:opt.textContent.split(' — ')[0] };
+  }
+  abrirPreventivo(unidadId);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PESTAÑAS DE MANTENIMIENTO (12-dic-2026) — General / Preventivo / Combustibles
+// unificados en una sola página (antes 3 accesos separados). Qué pestañas ve
+// cada quien se recalcula en cada render a partir de caps().pages, exactamente
+// igual que ya hacía finTabs() en Control de gastos: respeta rol y permisos de
+// módulo extra v2 sin duplicar esa lógica en ningún otro lado.
+// ═══════════════════════════════════════════════════════════════════
+let MANT_TAB = { tab:'general' };
+function mantTabsDisponibles(){
+  const p = caps().pages, t = [];
+  if (p.includes('mantenimiento')) t.push(['general','General']);
+  if (p.includes('preventivo')) t.push(['preventivo','Preventivo']);
+  if (p.includes('combustible')) t.push(['combustible','Combustibles']);
+  return t;
+}
+function irMantTab(tab){ MANT_TAB.tab = tab; nav('mantenimiento', null); }
+async function renderMantenimientoTabs(){
+  const tabs = mantTabsDisponibles();
+  if (!tabs.some(t => t[0] === MANT_TAB.tab)) MANT_TAB.tab = (tabs[0] || [])[0] || 'general';
+  const tabsEl = document.getElementById('mant-tabs');
+  if (tabsEl) tabsEl.innerHTML = tabs.length > 1
+    ? tabs.map(([k,l]) => `<button class="btn ${MANT_TAB.tab===k?'primary':''}" onclick="irMantTab('${k}')">${l}</button>`).join('')
+    : '';
+  ['general','preventivo','combustible'].forEach(k => {
+    const el = document.getElementById('mant-pane-' + k);
+    if (el) el.style.display = (k === MANT_TAB.tab) ? '' : 'none';
+  });
+  if (MANT_TAB.tab === 'preventivo') renderPreventivo();
+  else if (MANT_TAB.tab === 'combustible') renderCombustible();
+  else renderMantenimiento();
 }
 
 async function renderMantenimiento(){
@@ -15710,17 +15818,26 @@ async function solResolver(id, aprobar){
 async function opBadges(){
   try {
     const set = (id, n) => { const e = document.getElementById(id); if (e){ e.textContent = n || ''; e.style.display = n ? 'inline-flex' : 'none'; } };
+    // bdg-mant es ahora UN solo badge para los 3 ex-módulos fusionados en Mantenimiento
+    // (General + Preventivo + Combustibles) — se acumula aquí en vez de pisarse entre sí.
+    let bdgMant = 0;
     if (caps().pages.includes('mantenimiento') && mantEsGerencia()){
       const { data } = await sb.from('mant_informes').select('id,nivel').neq('nivel', 'ok').gt('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
       const ids = (data || []).map(x => x.id);
       const rs = ids.length ? (await sb.from('mant_respuestas').select('informe_id').in('informe_id', ids)).data : [];
       const resp = new Set((rs || []).map(x => x.informe_id));
-      set('bdg-mant', ids.filter(i => !resp.has(i)).length);
+      bdgMant += ids.filter(i => !resp.has(i)).length;
     }
     if (currentUser.role === 'mantenimiento'){
       const { data } = await sb.from('solicitudes_op').select('id,etapa').eq('estatus', 'aprobada');
-      set('bdg-mant', (data || []).filter(x => x.etapa !== 'terminada').length);
+      bdgMant += (data || []).filter(x => x.etapa !== 'terminada').length;
     }
+    if (caps().pages.includes('preventivo')){
+      const hoyIso = fmtDate(new Date());
+      const { data } = await sb.from('bg_preventivos').select('siguiente').lt('siguiente', hoyIso);
+      bdgMant += (data || []).length;
+    }
+    set('bdg-mant', bdgMant);
     if (caps().pages.includes('solicitudes')){
       const { data } = await sb.from('solicitudes_op').select('aprobador').eq('estatus', 'pendiente');
       let n = (data || []).filter(s => solPuedeResolver(s.aprobador)).length;
@@ -15731,11 +15848,6 @@ async function opBadges(){
         n += c.count || 0;
       }
       set('bdg-sol', n);
-    }
-    if (caps().pages.includes('preventivo')){
-      const hoyIso = fmtDate(new Date());
-      const { data } = await sb.from('bg_preventivos').select('siguiente').lt('siguiente', hoyIso);
-      set('bdg-preventivo', (data || []).length);
     }
     if (typeof sheVeTodo === 'function' && sheVeTodo()) renderRojosMuro();
   } catch(e){}
