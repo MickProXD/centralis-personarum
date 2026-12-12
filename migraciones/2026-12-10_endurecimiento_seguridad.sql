@@ -73,8 +73,14 @@ revoke execute on function public.score_eventos_after_ins_umbral()         from 
 --    reemplazar o BORRAR cualquier archivo de procesos de cualquier área,
 --    aunque en la tabla "procesos" solo ve los de su área.
 --    Ahora el archivo sigue las mismas reglas que la tabla:
---      - Ver: RH/Dirección, quien lo subió, gente de esa área, o quien
---        puede ver el proceso en la tabla (incluye "dirigido a").
+--      - Ver: solo quien puede ver el proceso en la tabla "procesos"
+--        (área, "dirigido a", RH y Dirección, tal como diga esa tabla),
+--        además de Dirección y de quien subió el archivo.
+--        (Ajuste 12-dic-2026: Marco pidió que cada proceso lo vea solo a
+--        quien le corresponde. Antes este borrador también dejaba ver
+--        cualquier archivo de la carpeta del área; se quitó para que el
+--        archivo siga exactamente a la fila. Así, si mañana se limita un
+--        proceso en la tabla, su archivo queda limitado solo.)
 --      - Subir/reemplazar: RH/Dirección, o en la carpeta de su propia área
 --        (igual que la regla para crear procesos).
 --      - Borrar: RH/Dirección o quien lo subió.
@@ -86,9 +92,11 @@ create policy procesos_storage_select on storage.objects
   for select to authenticated
   using (
     bucket_id = 'procesos' and (
-      public.is_rh_or_direccion()
+      -- Dirección siempre ve todo (regla de Marco).
+      public.is_direccion()
+      -- Quien subió el archivo lo ve; hace falta porque la app sube el
+      -- archivo ANTES de guardar la fila del proceso.
       or owner_id = auth.uid()::text
-      or (storage.foldername(name))[1] = public.area_proceso_del_usuario()
       -- La consulta a "procesos" respeta las reglas de esa tabla, así que
       -- solo encuentra procesos que el usuario ya tiene permitido ver.
       or exists (select 1 from public.procesos p where p.storage_path = storage.objects.name)
