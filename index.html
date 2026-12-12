@@ -2013,7 +2013,7 @@ select.form-input option{background:var(--bg2)}
         <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
         <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
       </div>
-      <div class="row" style="margin-bottom:10px" data-cap="fleet">
+      <div class="row" style="margin-bottom:10px" id="prev-agregar-row">
         <button class="btn primary ml" onclick="abrirAgregarPreventivo()">+ Agregar unidad al programa</button>
       </div>
       <div id="prev-body"></div>
@@ -2832,6 +2832,14 @@ select.form-input option{background:var(--bg2)}
         <div><label class="form-lbl">Km hoy</label><input type="number" class="form-input" id="prev-kmhoy"></div>
         <div><label class="form-lbl">Hrs. motor</label><input type="number" class="form-input" id="prev-hrsmotor"></div>
       </div>
+      <div class="row" style="margin-top:6px;gap:8px;align-items:center">
+        <button class="btn sm" id="prev-samsara-btn" onclick="traerDeSamsara()">↻ Traer de Samsara</button>
+        <span id="prev-samsara-info" style="font-size:10.5px;color:var(--text3)"></span>
+      </div>
+      <label class="form-lbl" style="margin-top:12px">Evidencia del servicio recién hecho (factura, nota de taller, foto — hasta 6)</label>
+      <label class="btn sm" style="cursor:pointer;display:inline-flex;align-items:center;margin-top:4px">🖼 Agregar evidencia<input id="prev-evidencia-input" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="agregarEvidenciaPreventivo(this)"></label>
+      <div id="prev-evidencia-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+      <div id="prev-evidencia-previas" style="margin-top:8px"></div>
       <label class="form-lbl" style="margin-top:10px">Observaciones</label>
       <textarea class="form-input" id="prev-observaciones" rows="2"></textarea>
     </div>
@@ -4780,7 +4788,13 @@ const CAPS = {
     // Mantenimiento: solo solicitudes de mantenimiento aprobadas, informes de reparación y avance. Nada de personal, finanzas ni documentos.
     // 8-dic-2026: se agrega 'procesos' (solo lectura) — Mantenimiento como área propia
     // para selección precisa de a quién va dirigido cada proceso.
-    pages:['mantenimiento','miperfil','manual','procesos'],
+    // 12-dic-2026: se agrega 'preventivo' — Marco pide que el mecánico también pueda
+    // cargar el programa de mantenimiento preventivo (antes solo supervisores/monitoreo/
+    // dirección). Esto solo habilita la pestaña "Preventivo" dentro de Mantenimiento
+    // (paginasNav() ya la colapsa ahí); el permiso real de escritura lo da
+    // puedePreventivo()/is_preventivo_role() en SQL, no el cap 'fleet' (que sigue en
+    // false aquí a propósito — el mecánico NO gana edición de flota/choferes/documentos).
+    pages:['mantenimiento','preventivo','miperfil','manual','procesos'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -5190,6 +5204,13 @@ function esAyudanteGeneral(){
 // también respeten el permiso extra, sin tener que buscar cada botón uno por uno.
 const CAP_ALIAS_MODULO = { fleet:'flota', equipos:'equipos' };
 function can(cap){ return !!caps()[cap] || (CAP_ALIAS_MODULO[cap] && tienePermisoModulo(CAP_ALIAS_MODULO[cap],'lectura_escritura')); }
+/* 12-dic-2026: acceso al programa de Mantenimiento preventivo. Igual que can('fleet')
+   (supervisor, supervisor_regional, dirección, monitoreo), pero sumando al mecánico
+   (rol 'mantenimiento') — a pedido de Marco, para que también pueda cargar el
+   servicio recién hecho. Deliberadamente NO se le da fleet:true al mecánico en CAPS
+   (eso abriría edición de flota/choferes/documentos en todos lados); esta función
+   acota el permiso extra solo a esta pantalla, espejo de is_preventivo_role() en SQL. */
+function puedePreventivo(){ return can('fleet') || currentUser.role === 'mantenimiento'; }
 
 /* ── Permisos de módulo extra por persona (9-dic-2026, v2 — catálogo completo) ──
    Dirección le puede dar a CUALQUIER cuenta, sin tocarle el rol, acceso de solo lectura o de
@@ -14676,7 +14697,8 @@ async function renderPreventivo(){
   set('prev-kpi-aldia', grupos.aldia.length);
   set('prev-kpi-revisar', grupos.revisar.length);
 
-  const puedeEditar = can('fleet');
+  const puedeEditar = puedePreventivo();
+  const agregarRow = document.getElementById('prev-agregar-row'); if (agregarRow) agregarRow.style.display = puedeEditar ? '' : 'none';
   const SECCIONES = [
     ['atrasado', 'Atrasadas', 'r'],
     ['proximo', 'Próximas (30 días)', 'a'],
@@ -14724,8 +14746,68 @@ async function abrirHistorialPreventivo(unidadId){
   mantBitacoraAbrir(unidadId);
 }
 
+// ── Evidencia del servicio (12-dic-2026) — mismo patrón que agregarImagenesPub()
+// (Bio-Muro): se redimensiona y se guarda en memoria como blob+preview; la subida
+// real al bucket 'mant' ocurre hasta guardarPreventivo(). Máximo 6 por carga.
+let _prevEvid = [];
+async function agregarEvidenciaPreventivo(input){
+  const files = [...input.files]; input.value = '';
+  for (const f of files){
+    if (_prevEvid.length >= 6){ toast('Máximo 6 imágenes de evidencia','info'); break; }
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)){ toast('Solo imágenes JPG, PNG o WebP','error'); continue; }
+    try { const blob = await redimensionarImagen(f, 1600, 0.85, false); _prevEvid.push({ blob, url: URL.createObjectURL(blob) }); }
+    catch(e){ toast('No se pudo leer la imagen','error'); }
+  }
+  renderEvidenciaPreventivoPreview();
+}
+function quitarEvidenciaPreventivo(i){ URL.revokeObjectURL(_prevEvid[i].url); _prevEvid.splice(i, 1); renderEvidenciaPreventivoPreview(); }
+function renderEvidenciaPreventivoPreview(){
+  const c = document.getElementById('prev-evidencia-prev'); if (!c) return;
+  c.innerHTML = _prevEvid.map((m, i) => `<div style="position:relative;width:72px;height:72px"><img src="${m.url}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px"><span onclick="quitarEvidenciaPreventivo(${i})" title="Quitar" style="position:absolute;top:3px;right:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:10px">✕</span></div>`).join('');
+}
+// Evidencia de la última carga ya guardada (bg_preventivo_historial), de solo lectura —
+// para que quien abre el modal vea con qué se comprobó el servicio anterior.
+async function mostrarEvidenciaPreventivoPrevia(unidadId){
+  const cont = document.getElementById('prev-evidencia-previas'); if (!cont) return;
+  cont.innerHTML = '';
+  const { data } = await sb.from('bg_preventivo_historial').select('evidencia_paths,fecha')
+    .eq('unidad_id', unidadId).eq('tipo','servicio').order('fecha', { ascending:false }).limit(1).maybeSingle();
+  const paths = data?.evidencia_paths || [];
+  if (!paths.length) return;
+  await Promise.all(paths.map(p => avBlob('mant', p)));
+  cont.innerHTML = `<div style="font-size:10.5px;color:var(--text3);margin-bottom:4px">Evidencia del servicio anterior (${esc(data.fecha||'')})</div>${opMiniaturas('mant', paths)}`;
+}
+
+// ── Traer lecturas actuales de Samsara (12-dic-2026) ──
+// Llama al Edge Function preventivo-samsara, que a su vez llama a la API de Samsara
+// con el token de la organización (nunca expuesto al navegador) y devuelve el
+// odómetro y las horas de motor actuales de la unidad, mapeada por unidades.samsara_unidad.
+async function traerDeSamsara(auto){
+  const unidadId = PREV._editando; if (!unidadId) return;
+  const info = document.getElementById('prev-samsara-info');
+  const btn = document.getElementById('prev-samsara-btn');
+  if (!auto && info) info.textContent = 'Consultando Samsara…';
+  if (btn) btn.disabled = true;
+  try {
+    const { data, error } = await sb.functions.invoke('preventivo-samsara', { body: { unidadId } });
+    if (error || !data?.ok){
+      const msg = data?.reason === 'sin_mapeo' ? 'Esta unidad no tiene Samsara vinculado' : (data?.reason === 'sin_dato' ? 'Samsara no tiene lectura reciente de esta unidad' : 'No se pudo consultar Samsara');
+      if (info) info.textContent = auto ? '' : msg;
+      if (!auto) toast(msg, 'info');
+      return;
+    }
+    if (data.km != null) document.getElementById('prev-kmhoy').value = data.km;
+    if (data.hrs != null) document.getElementById('prev-hrsmotor').value = data.hrs;
+    if (info) info.textContent = `Samsara: ${data.km ?? '—'} km · ${data.hrs ?? '—'} hrs (leído ahora)`;
+  } catch(e){
+    if (!auto) toast('No se pudo consultar Samsara', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function abrirPreventivo(unidadId){
-  if (!can('fleet')) return;
+  if (!puedePreventivo()) return;
   // Si la unidad todavía no tiene fila en bg_preventivos (unidad nueva, o nunca se cargó su
   // programa) se abre igual el modal con valores en blanco — guardarPreventivo() hace upsert,
   // así que esto también sirve para CREAR el registro, no solo editarlo.
@@ -14743,24 +14825,85 @@ function abrirPreventivo(unidadId){
   document.getElementById('prev-kmhoy').value = r.km_hoy ?? '';
   document.getElementById('prev-hrsmotor').value = r.hrs_motor ?? '';
   document.getElementById('prev-observaciones').value = r.observaciones || '';
+  document.getElementById('prev-samsara-info').textContent = '';
+  _prevEvid.forEach(m => URL.revokeObjectURL(m.url)); _prevEvid = [];
+  renderEvidenciaPreventivoPreview();
+  mostrarEvidenciaPreventivoPrevia(unidadId);
   PREV._editando = unidadId;
   openModal('modal-preventivo');
+  // Autocompleta Km hoy/Hrs. motor desde Samsara solo si llegan vacíos (unidad sin
+  // programa todavía, o nunca se habían capturado) — si ya traían un valor guardado
+  // no se pisa solo; el supervisor/mecánico usa el botón "Traer de Samsara" si lo quiere.
+  if (r.km_hoy == null && r.hrs_motor == null) traerDeSamsara(true);
 }
 
 async function guardarPreventivo(){
-  const unidadId = PREV._editando; if (!unidadId) return;
+  const unidadId = PREV._editando; if (!unidadId || !puedePreventivo()) return;
   const fv = id => { const v = document.getElementById(id).value; return v === '' ? null : v; };
   const fn = id => { const v = document.getElementById(id).value; return v === '' ? null : Number(v); };
+  const fechaReal = fv('prev-real');
+  const intervaloKm = fn('prev-ikm'), intervaloHrs = fn('prev-ihr');
+  const kmHoy = fn('prev-kmhoy'), hrsMotor = fn('prev-hrsmotor');
+  let siguiente = fv('prev-siguiente');
+
+  // ── Historial + evidencia: registra que este servicio se acaba de cargar, antes
+  // de calcular nada — así siempre queda la foto/comprobante aunque el cálculo de
+  // abajo no pueda correr (p. ej. primera vez, sin carga anterior con qué comparar). ──
+  let evidenciaPaths = [];
+  if (_prevEvid.length){
+    const u = PREV.unidades[unidadId];
+    for (let i = 0; i < _prevEvid.length; i++){
+      const p = `${currentUser.userId}/preventivo/${unidadId}/${Date.now()}_${i + 1}.jpg`;
+      const { error } = await sb.storage.from('mant').upload(p, _prevEvid[i].blob, { contentType:'image/jpeg' });
+      if (error){ toast('Error subiendo evidencia: ' + error.message, 'error'); return; }
+      evidenciaPaths.push(p);
+    }
+  }
+
+  // ── Reprogramación por ritmo real de uso (12-dic-2026) ──
+  // Busca la carga de servicio anterior de esta unidad (antes de insertar la de hoy).
+  // Si existe y trae km/hrs y fecha, calcula cuántos km/hrs se hicieron por día entre
+  // esa carga y ésta, y con eso en cuántos días se llega al intervalo configurado
+  // (el que ocurra primero entre km y horas, igual que en el letrero del taller:
+  // "cada 12,000 km. / 300 hrs."). Si es la primera carga de la unidad, o los datos
+  // no alcanzan para un cálculo confiable, se respeta lo que se haya escrito a mano
+  // en "Próximo servicio".
+  let calculoAuto = false;
+  if (fechaReal && (intervaloKm || intervaloHrs) && (kmHoy != null || hrsMotor != null)){
+    const { data: anterior } = await sb.from('bg_preventivo_historial').select('fecha,km,hrs')
+      .eq('unidad_id', unidadId).eq('tipo','servicio').order('fecha', { ascending:false }).limit(1).maybeSingle();
+    if (anterior && anterior.fecha && anterior.fecha !== fechaReal){
+      const dias = Math.round((parseFecha(fechaReal) - parseFecha(anterior.fecha)) / 86400000);
+      if (dias > 0){
+        const opcionesDias = [];
+        if (intervaloKm && kmHoy != null && anterior.km != null){
+          const ritmoKmDia = (kmHoy - anterior.km) / dias;
+          if (ritmoKmDia > 0) opcionesDias.push(intervaloKm / ritmoKmDia);
+        }
+        if (intervaloHrs && hrsMotor != null && anterior.hrs != null){
+          const ritmoHrsDia = (hrsMotor - anterior.hrs) / dias;
+          if (ritmoHrsDia > 0) opcionesDias.push(intervaloHrs / ritmoHrsDia);
+        }
+        if (opcionesDias.length){
+          const diasRestantes = Math.max(0, Math.floor(Math.min(...opcionesDias)));
+          const nueva = new Date(parseFecha(fechaReal).getTime() + diasRestantes * 86400000);
+          siguiente = nueva.toISOString().slice(0, 10);
+          calculoAuto = true;
+        }
+      }
+    }
+  }
+
   const payload = {
     ultimo_servicio: fv('prev-ultimo'),
-    fecha_real: fv('prev-real'),
-    siguiente: fv('prev-siguiente'),
+    fecha_real: fechaReal,
+    siguiente,
     lavado_ultimo: fv('prev-lavado'),
-    intervalo_km: fn('prev-ikm'),
-    intervalo_hrs: fn('prev-ihr'),
-    km_ultimo: fn('prev-kmultimo'),
-    km_hoy: fn('prev-kmhoy'),
-    hrs_motor: fn('prev-hrsmotor'),
+    intervalo_km: intervaloKm,
+    intervalo_hrs: intervaloHrs,
+    km_ultimo: kmHoy, // el servicio recién cargado ES el nuevo punto base de referencia
+    km_hoy: kmHoy,
+    hrs_motor: hrsMotor,
     observaciones: document.getElementById('prev-observaciones').value.trim() || null,
     updated_at: new Date().toISOString()
   };
@@ -14768,10 +14911,19 @@ async function guardarPreventivo(){
   // de una unidad que todavía no tenía programa cargado (ver abrirPreventivo/abrirAgregarPreventivo).
   const { error } = await sb.from('bg_preventivos').upsert({ unidad_id:unidadId, ...payload }, { onConflict:'unidad_id' });
   if (error){ toast(error.message, 'error'); return; }
+
+  if (fechaReal){
+    await sb.from('bg_preventivo_historial').insert({
+      unidad_id: unidadId, tipo:'servicio', fecha: fechaReal, km: kmHoy, hrs: hrsMotor,
+      notas: payload.observaciones, registrado_por: currentUser.userId, evidencia_paths: evidenciaPaths
+    });
+  }
+
   const u = PREV.unidades[unidadId];
   await audit('mantenimiento', `Mantenimiento preventivo actualizado: <strong>${esc(u?.bak || '')}</strong>`, 'b');
   closeModal('modal-preventivo');
-  toast('Guardado', 'success');
+  _prevEvid.forEach(m => URL.revokeObjectURL(m.url)); _prevEvid = [];
+  toast(calculoAuto ? 'Guardado — próximo servicio recalculado por ritmo real de uso' : 'Guardado', 'success');
   renderPreventivo();
 }
 
@@ -14781,7 +14933,7 @@ async function guardarPreventivo(){
 // fila simplemente nunca aparecía en esta pantalla. Este botón resuelve exactamente eso:
 // lista las unidades activas que todavía no tienen programa y abre el mismo modal para cargarlo.
 async function abrirAgregarPreventivo(){
-  if (!can('fleet')) return;
+  if (!puedePreventivo()) return;
   const [uni, pv] = await Promise.all([
     sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak'),
     sb.from('bg_preventivos').select('unidad_id')
