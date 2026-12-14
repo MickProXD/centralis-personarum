@@ -497,12 +497,20 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 @keyframes movInR{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:none}}
 @keyframes movInL{from{opacity:0;transform:translateX(-42px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.hoja-agua-nivel,.hoja-ola,.carga-pts i{animation:none}.hoja-agua-nivel{transform:translateY(10%)}.mov-in-r,.mov-in-l{animation:none}}
-/* Movimiento: entrada escalonada de tarjetas, elevación al pasar el cursor, confeti y +puntos */
-.page.active .mcard,.page.active .panel{animation:fadeUp .35s ease backwards}
-.page.active .mcard:nth-child(2),.page.active .panel:nth-of-type(2){animation-delay:.05s}
-.page.active .mcard:nth-child(3),.page.active .panel:nth-of-type(3){animation-delay:.1s}
-.page.active .mcard:nth-child(4),.page.active .panel:nth-of-type(4){animation-delay:.15s}
-.page.active .mcard:nth-child(n+5),.page.active .panel:nth-of-type(n+5){animation-delay:.2s}
+/* Movimiento: elevación al pasar el cursor, confeti y +puntos.
+   14-dic-2026 — BUG reportado por Marco ("titileos" al cambiar de página, en
+   CUALQUIER sección, no solo en Operación): aquí vivía una animación de "entrada
+   escalonada" (.page.active .mcard/.panel con fadeUp + animation-delay por
+   posición y fill-mode 'backwards'). El problema es que está atada al selector
+   '.page.active', no a una clase que JS pusiera una sola vez: nav() quita y
+   vuelve a poner 'active' en cada cambio de página (incluso a una que ya
+   visitaste), así que el selector vuelve a "matchear" desde cero y el navegador
+   repite TODA la animación en cada tarjeta/panel — con 'backwards' las tarjetas
+   se quedan invisibles durante su retraso (0/.05/.1/.15/.2s según su posición)
+   antes de aparecer en cascada. Eso es justo lo que se veía como "parpadeo":
+   cada vez que cambiabas de sección, sus tarjetas se apagaban y volvían a
+   encenderse escalonadamente. Era puramente decorativo (sin función), así que
+   se quita en vez de intentar que corra una sola vez por página.
 .mcard{transition:border-color .15s,transform .18s ease,box-shadow .18s ease}
 .mcard:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .btn{transition:transform .12s ease,filter .15s}
