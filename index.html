@@ -1267,17 +1267,49 @@ select.form-input option{background:var(--bg2)}
       Dashboard
     </div>
     <!-- Hub "Operación" (14-dic-2026): Flota, Rutas, Mantenimiento, Casetas, Bandeja de
-         Monitoreo, Sedes y Geocercas ya no tienen entrada propia aquí — viven dentro de
-         esta página (mini-dashboard + tarjetas, ver renderOperacion()). Personal se
-         queda como item suelto porque Marco solo pidió unificar los módulos de flota/
-         operación, no Personal. -->
+         Monitoreo, Sedes y Geocercas se agrupan en esta página (mini-dashboard +
+         tarjetas, ver renderOperacion()) para todos los roles EXCEPTO chofer — Marco
+         pidió (14-dic-2026) que los choferes conserven su acceso directo de 1 toque a
+         Mi unidad/Mi ruta/Mantenimiento. Por eso los .sb-item de esos módulos NO se
+         borraron: siguen abajo, intactos, y applyRoleVisibility() (línea ~5384, ya
+         existente, no se tocó) los oculta automáticamente para cualquier rol cuyo
+         paginasNav() no los incluya — que es exactamente "todos menos chofer", por la
+         excepción agregada en paginasNav() más arriba. Cero lógica especial aquí. -->
     <div class="sb-item" data-page="operacion" onclick="nav('operacion',this)">
       <svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16"><rect x="1.8" y="1.8" width="5" height="5" rx="1.1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.1"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.1"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.1"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>
       Operación <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
     </div>
-    <div class="sb-item" data-page="personal" onclick="nav('personal',this)">
-      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
-      Personal <span class="sb-bdg g" id="bdg-colab">0</span>
+    <div class="sb-subgrp" data-subgrp="gente-flota">
+      <div class="sb-subsec" onclick="toggleSubgrp(this)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>
+        <span class="sb-subsec-lbl">Gente y flota</span>
+      </div>
+      <div class="sb-subitems">
+        <div class="sb-item" data-page="personal" onclick="nav('personal',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
+          Personal <span class="sb-bdg g" id="bdg-colab">0</span>
+        </div>
+        <div class="sb-item" data-page="flota" onclick="nav('flota',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1 4.5h8.2v6.7H1z"/><path d="M9.2 6.6h3l2.3 2.4v2.2H9.2z"/><circle cx="4.2" cy="12.2" r="1.45" fill="var(--bg2,#111)"/><circle cx="11.6" cy="12.2" r="1.45" fill="var(--bg2,#111)"/></svg>
+          <span id="sb-flota-lbl">Flota</span> <span class="sb-bdg m" id="bdg-flota">0</span>
+        </div>
+        <div class="sb-item" data-page="rutas" onclick="nav('rutas',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="4" r="1.8"/><path d="M5.5 11C8 10 5 6 8 6s1.5 1 2.5-.5"/></svg>
+          Rutas
+        </div>
+        <div class="sb-item" data-page="mantenimiento" onclick="nav('mantenimiento',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M10.5 2.5a3.5 3.5 0 00-3.2 4.8L2.5 12.1a1.3 1.3 0 001.8 1.8l4.8-4.8a3.5 3.5 0 004.8-3.2l-2.2 2.2-2-.5-.5-2 2.2-2.2c-.3-.2-.6-.9-.9-.9z"/></svg>
+          Mantenimiento
+        </div>
+        <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
+          Bandeja de Monitoreo
+        </div>
+        <div class="sb-item" data-page="casetas" onclick="nav('casetas',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="8" rx="1.3"/><path d="M5 5V3.5a1.5 1.5 0 013 0V5M9 5V3.5a1.5 1.5 0 013 0V5"/></svg>
+          Casetas
+        </div>
+      </div>
     </div>
     <div class="sb-subgrp" data-subgrp="docs-gastos">
       <div class="sb-subsec" onclick="toggleSubgrp(this)">
@@ -1296,6 +1328,22 @@ select.form-input option{background:var(--bg2)}
         <div class="sb-item" data-page="finanzas" onclick="nav('finanzas',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="9" width="2.5" height="5" rx=".6"/><rect x="6.75" y="5" width="2.5" height="9" rx=".6"/><rect x="11.5" y="2" width="2.5" height="12" rx=".6"/></svg>
           Control de gastos
+        </div>
+      </div>
+    </div>
+    <div class="sb-subgrp" data-subgrp="sedes">
+      <div class="sb-subsec" onclick="toggleSubgrp(this)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>
+        <span class="sb-subsec-lbl">Sedes</span>
+      </div>
+      <div class="sb-subitems">
+        <div class="sb-item" data-page="sites" onclick="nav('sites',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.8 14V2.5h2.6V7l3.4-2.2V7L11.2 4.8V7l3-2V14z"/><path d="M4.3 11h1.4M7.5 11h1.4M10.7 11h1.4"/></svg>
+          Sedes <span class="sb-bdg m" id="bdg-sites">0</span>
+        </div>
+        <div class="sb-item" data-page="geocercas" onclick="nav('geocercas',this)">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" stroke-dasharray="2.4 2.2"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/></svg>
+          Geocercas
         </div>
       </div>
     </div>
@@ -5303,6 +5351,11 @@ function paginasNav(){
     const idx = p.findIndex(x => MANT_SUBPAGINAS.includes(x));
     base.splice(Math.min(idx, base.length), 0, 'mantenimiento');
   }
+  // Choferes conservan acceso directo de 1 toque a Mi unidad/Mi ruta/Mantenimiento
+  // (pedido explícito de Marco, 14-dic-2026): para ellos NO se colapsa en "Operación".
+  // Los .sb-item de esos módulos siguen en el HTML del sidebar precisamente para esto;
+  // applyRoleVisibility() los muestra solo cuando paginasNav() los incluye por nombre.
+  if (currentUser && currentUser.role === 'chofer') return base;
   const tieneOp = OPERACION_SUBPAGINAS.some(s => base.includes(s));
   const sinOp = base.filter(x => !OPERACION_SUBPAGINAS.includes(x));
   if (tieneOp && !sinOp.includes('operacion')){
@@ -11740,7 +11793,15 @@ function fmt2(d){
 
 function abrirAsistencia(colabId, diaStr){
   // Solo Dirección aprueba o modifica asistencias. RH únicamente justifica faltas (y agrega su nota).
-  const esDir = currentUser.role === 'direccion_ceo', soloRH = currentUser.role === 'rh';
+  // 14-dic-2026 — BUG reportado por Marco: a Edgar Hernán (rol 'supervisor') se le dio el
+  // permiso de módulo extra 'asistencias' en lectura_escritura desde Permisos y vigencias
+  // → Editar cuenta, y la base de datos (RLS: políticas asistencias_dir_insert/update)
+  // YA lo dejaba guardar — pero este gate de UI solo miraba currentUser.role==='direccion_ceo'
+  // y nunca consultaba tienePermisoModulo(), así que el modal se cerraba con "Solo Dirección
+  // puede modificar asistencias" antes de siquiera intentar guardar. Fix: esDir ahora también
+  // es true si tiene ese permiso extra, igual que ya hace el servidor.
+  const esDir = currentUser.role === 'direccion_ceo' || tienePermisoModulo('asistencias','lectura_escritura');
+  const soloRH = !esDir && currentUser.role === 'rh';
   const regPrev = DB.asistencias[`${diaStr}-${colabId}`];
   if (!esDir){
     if (!soloRH){ toast('Solo Dirección puede modificar asistencias','error'); return; }
@@ -11824,8 +11885,18 @@ async function guardarAsistencia(){
     closeModal('modal-asistencia'); renderAsistencias(); toast('Falta justificada','success');
     return;
   }
-  if (currentUser.role !== 'direccion_ceo'){ toast('Solo Dirección puede modificar asistencias','error'); return; }
+  // Mismo fix que abrirAsistencia(): un permiso de módulo extra 'asistencias' en
+  // lectura_escritura ya habilita insertar/actualizar en el servidor (políticas
+  // asistencias_dir_insert/update) — este gate ahora lo refleja en vez de exigir
+  // siempre el rol 'direccion_ceo' literal.
+  const puedeEditarAsis = currentUser.role === 'direccion_ceo' || tienePermisoModulo('asistencias','lectura_escritura');
+  if (!puedeEditarAsis){ toast('Solo Dirección puede modificar asistencias','error'); return; }
   if (asisTipo === ''){
+    // Borrar el registro SÍ sigue siendo exclusivo de Dirección: la política
+    // asistencias_dir_delete solo revisa is_direccion(), a propósito no se tocó al
+    // dar los permisos de módulo extra (acción irreversible, más sensible que
+    // insertar/editar). Un permiso de módulo extra no desbloquea esto.
+    if (currentUser.role !== 'direccion_ceo'){ toast('Solo Dirección puede eliminar un registro de asistencia','error'); return; }
     const { error } = await sb.from('asistencias').delete()
       .eq('fecha', asisCurrent.dia).eq('colaborador_id', asisCurrent.colabId);
     if (error){ toast(error.message,'error'); return; }
