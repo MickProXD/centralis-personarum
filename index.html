@@ -1266,37 +1266,18 @@ select.form-input option{background:var(--bg2)}
       <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
       Dashboard
     </div>
-    <div class="sb-subgrp" data-subgrp="gente-flota">
-      <div class="sb-subsec" onclick="toggleSubgrp(this)">
-        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>
-        <span class="sb-subsec-lbl">Gente y flota</span>
-      </div>
-      <div class="sb-subitems">
-        <div class="sb-item" data-page="personal" onclick="nav('personal',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
-          Personal <span class="sb-bdg g" id="bdg-colab">0</span>
-        </div>
-        <div class="sb-item" data-page="flota" onclick="nav('flota',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1 4.5h8.2v6.7H1z"/><path d="M9.2 6.6h3l2.3 2.4v2.2H9.2z"/><circle cx="4.2" cy="12.2" r="1.45" fill="var(--bg2,#111)"/><circle cx="11.6" cy="12.2" r="1.45" fill="var(--bg2,#111)"/></svg>
-          <span id="sb-flota-lbl">Flota</span> <span class="sb-bdg m" id="bdg-flota">0</span>
-        </div>
-        <div class="sb-item" data-page="rutas" onclick="nav('rutas',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="4" r="1.8"/><path d="M5.5 11C8 10 5 6 8 6s1.5 1 2.5-.5"/></svg>
-          Rutas
-        </div>
-        <div class="sb-item" data-page="mantenimiento" onclick="nav('mantenimiento',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M10.5 2.5a3.5 3.5 0 00-3.2 4.8L2.5 12.1a1.3 1.3 0 001.8 1.8l4.8-4.8a3.5 3.5 0 004.8-3.2l-2.2 2.2-2-.5-.5-2 2.2-2.2c-.3-.2-.6-.9-.9-.9z"/></svg>
-          Mantenimiento <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
-        </div>
-        <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
-          Bandeja de Monitoreo <span id="bdg-bandeja" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
-        </div>
-        <div class="sb-item" data-page="casetas" onclick="nav('casetas',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="8" rx="1.3"/><path d="M5 5V3.5a1.5 1.5 0 013 0V5M9 5V3.5a1.5 1.5 0 013 0V5"/></svg>
-          Casetas <span id="bdg-casetas" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
-        </div>
-      </div>
+    <!-- Hub "Operación" (14-dic-2026): Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+         Monitoreo, Sedes y Geocercas ya no tienen entrada propia aquí — viven dentro de
+         esta página (mini-dashboard + tarjetas, ver renderOperacion()). Personal se
+         queda como item suelto porque Marco solo pidió unificar los módulos de flota/
+         operación, no Personal. -->
+    <div class="sb-item" data-page="operacion" onclick="nav('operacion',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16"><rect x="1.8" y="1.8" width="5" height="5" rx="1.1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.1"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.1"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.1"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>
+      Operación <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+    </div>
+    <div class="sb-item" data-page="personal" onclick="nav('personal',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
+      Personal <span class="sb-bdg g" id="bdg-colab">0</span>
     </div>
     <div class="sb-subgrp" data-subgrp="docs-gastos">
       <div class="sb-subsec" onclick="toggleSubgrp(this)">
@@ -1315,22 +1296,6 @@ select.form-input option{background:var(--bg2)}
         <div class="sb-item" data-page="finanzas" onclick="nav('finanzas',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="9" width="2.5" height="5" rx=".6"/><rect x="6.75" y="5" width="2.5" height="9" rx=".6"/><rect x="11.5" y="2" width="2.5" height="12" rx=".6"/></svg>
           Control de gastos
-        </div>
-      </div>
-    </div>
-    <div class="sb-subgrp" data-subgrp="sedes">
-      <div class="sb-subsec" onclick="toggleSubgrp(this)">
-        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>
-        <span class="sb-subsec-lbl">Sedes</span>
-      </div>
-      <div class="sb-subitems">
-        <div class="sb-item" data-page="sites" onclick="nav('sites',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" viewBox="0 0 16 16"><path d="M1.8 14V2.5h2.6V7l3.4-2.2V7L11.2 4.8V7l3-2V14z"/><path d="M4.3 11h1.4M7.5 11h1.4M10.7 11h1.4"/></svg>
-          Sedes <span class="sb-bdg m" id="bdg-sites">0</span>
-        </div>
-        <div class="sb-item" data-page="geocercas" onclick="nav('geocercas',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" stroke-dasharray="2.4 2.2"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/></svg>
-          Geocercas
         </div>
       </div>
     </div>
@@ -1784,6 +1749,16 @@ select.form-input option{background:var(--bg2)}
           <div id="exp-actas-list"></div>
         </div>
       </div>
+    </div>
+
+    <!-- OPERACIÓN — hub que agrupa Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+         Monitoreo, Sedes y Geocercas (14-dic-2026, ver OPERACION_SUBPAGINAS y
+         renderOperacion()). Las páginas de cada módulo siguen existiendo tal cual
+         (#page-flota, #page-rutas, etc.) — esta es solo una pantalla de entrada. -->
+    <div id="page-operacion" class="page fadein">
+      <div class="row" style="margin-bottom:14px"><div style="font-family:var(--head);font-size:13px;font-weight:800;color:var(--text2)">Operación · Vista general</div></div>
+      <div class="metrics c4" id="op-hub-metrics"></div>
+      <div id="op-hub-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:18px"></div>
     </div>
 
     <!-- FLOTA -->
@@ -5312,6 +5287,14 @@ function tienePermisoModulo(modulo, nivelMin){
    'preventivo' en 'mantenimiento'. Nada que dependa de caps().pages directamente para
    otra cosa (gates de botones, badges, RLS) se toca. */
 const MANT_SUBPAGINAS = ['combustible', 'preventivo'];
+/* Hub "Operación" (14-dic-2026): Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+   Monitoreo, Sites y Geocercas dejan de tener entrada propia en sidebar/tabbar/chips
+   y se agrupan en una sola página "operacion" con su propio mini-dashboard y tarjetas
+   (pedido de Marco — "unificación de Operación"). Mismo patrón que MANT_SUBPAGINAS
+   de arriba: paginasNav() sigue siendo la ÚNICA fuente para sidebar/tabbar/"Más";
+   caps().pages no se toca, así que gates de botones, badges y RLS de cada módulo
+   suelto siguen funcionando exactamente igual que antes. */
+const OPERACION_SUBPAGINAS = ['flota', 'rutas', 'mantenimiento', 'casetas', 'bandeja', 'sites', 'geocercas'];
 function paginasNav(){
   const p = caps().pages;
   const tieneSub = MANT_SUBPAGINAS.some(s => p.includes(s));
@@ -5320,7 +5303,13 @@ function paginasNav(){
     const idx = p.findIndex(x => MANT_SUBPAGINAS.includes(x));
     base.splice(Math.min(idx, base.length), 0, 'mantenimiento');
   }
-  return base;
+  const tieneOp = OPERACION_SUBPAGINAS.some(s => base.includes(s));
+  const sinOp = base.filter(x => !OPERACION_SUBPAGINAS.includes(x));
+  if (tieneOp && !sinOp.includes('operacion')){
+    const idx = base.findIndex(x => OPERACION_SUBPAGINAS.includes(x));
+    sinOp.splice(Math.min(idx, sinOp.length), 0, 'operacion');
+  }
+  return sinOp;
 }
 
 // Mapa legacy: traduce los viejos data-min-role del HTML v6 al nuevo modelo
@@ -8107,7 +8096,7 @@ function expandirSubgrupoDe(page){
 // Mapa de títulos de página, usado por nav() para el topbar y por el shell
 // móvil (tabbar inferior + hoja "Más") para mostrar etiquetas consistentes
 // sin duplicar esta lista en dos sitios.
-const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos', procesodetalle:'Proceso' };
+const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos', procesodetalle:'Proceso', operacion:'Operación' };
 
 // Iconos (paths SVG, mismo trazo que el sidebar) para las páginas que más
 // aparecen en las primeras posiciones de CAPS[rol].pages — se usan tanto en
@@ -8144,7 +8133,8 @@ const MB_ICONS = {
   insignias:'<path d="M8 1.5l1.8 3.7 4.1.6-3 2.9.7 4.1L8 10.9l-3.6 1.9.7-4.1-3-2.9 4.1-.6z"/>',
   bandeja:'<path d="M2 4h12v8H2z"/><path d="M2 4l6 5 6-5"/>',
   casetas:'<rect x="3" y="2" width="10" height="12" rx="1"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/>',
-  permisos:'<path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/>'
+  permisos:'<path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/>',
+  operacion:'<rect x="1.8" y="1.8" width="5" height="5" rx="1.1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.1"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.1"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.1"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/>'
 };
 const MB_ICON_DEFAULT = '<circle cx="8" cy="8" r="6"/>';
 
@@ -8190,6 +8180,7 @@ function nav(page, el){
   // activa es la de inicio del rol — ver renderMobileHomeHeader().
   const mbHome = document.getElementById('mb-home-header');
   if (mbHome) mbHome.classList.toggle('mb-home-active', page === paginaInicio());
+  if (page === 'operacion') renderOperacion();
   if (page === 'sites') renderSites();
   if (page === 'geocercas'){ renderGeocercas(); renderGeoClientesPanel(); }
   if (page === 'asistencias') renderAsistencias();
@@ -16184,7 +16175,8 @@ const SYNC_RENDER = {
   kpis:() => renderKPIs(), procesos:() => renderProcesos(), muro:() => renderMuro(), finanzas:() => renderFinanzas(),
   miasistencia:() => renderMiAsistencia(), mantenimiento:() => renderMantenimiento(), solicitudes:() => renderSolicitudes(),
   insignias:() => renderInsignias(), seguridad:() => { renderSeg(); renderRojosMuro(); }, equipoasis:() => renderEquipoAsistencia(),
-  compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo()
+  compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo(),
+  operacion:() => renderOperacion()
 };
 function syncOcupado(){
   if (document.querySelector('.overlay.open')) return true;
@@ -17240,6 +17232,86 @@ async function renderPanelAsistencia(rows, h, contId){
     <div style="font-size:13px">Este mes llegamos <strong>${pctEq}% puntuales</strong> como equipo.</div>
     <div style="position:relative;height:8px;background:var(--border);border-radius:4px;margin:10px 0 6px"><div style="height:100%;width:${pctEq}%;background:var(--green);border-radius:4px"></div><div style="position:absolute;left:${META_EQUIPO_PCT}%;top:-3px;width:2px;height:14px;background:var(--text2)"></div></div>
     <div style="font-size:11px;color:var(--text3)">${pctEq >= META_EQUIPO_PCT ? `¡Meta del ${META_EQUIPO_PCT}% alcanzada! Gracias, equipo.` : `Nuestra meta es ${META_EQUIPO_PCT}%. Entre todos podemos lograrlo.`}</div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   OPERACIÓN — hub que unifica Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+   Monitoreo, Sedes y Geocercas en una sola página (14-dic-2026, pedido de Marco:
+   "unificación de Operación"). Ver OPERACION_SUBPAGINAS/paginasNav() más arriba
+   para cómo estas páginas dejan de tener entrada propia en sidebar/tabbar/chips.
+   Esta página NO reemplaza las páginas de cada módulo (#page-flota, #page-rutas...,
+   que siguen existiendo intactas con todo su código) — es solo una pantalla de
+   entrada con 4 indicadores clave + tarjetas tipo "Configuración de Windows" que
+   navegan a cada una. Cada tarjeta y cada indicador solo aparece si la cuenta
+   actual tiene acceso a esa página (rol o permiso de módulo extra, vía
+   caps().pages — ya incluye ambos, ver aplicarPermisosModuloExtra()). */
+const OPERACION_CARDS = [
+  { page:'flota',         desc:'Unidades, documentos y estatus de la flota' },
+  { page:'rutas',         desc:'Cumplimiento y órdenes de servicio del día' },
+  { page:'mantenimiento', desc:'Correctivo, preventivo y combustibles' },
+  { page:'casetas',       desc:'Conciliación de cruces de caseta' },
+  { page:'bandeja',       desc:'Hallazgos detectados vía Samsara' },
+  { page:'sites',         desc:'Sedes y zonas operativas' },
+  { page:'geocercas',     desc:'Geocercas de asistencia y de clientes' },
+];
+async function renderOperacion(){
+  const metrics = document.getElementById('op-hub-metrics');
+  const cardsEl = document.getElementById('op-hub-cards');
+  if (!metrics || !cardsEl) return;
+  const pages = caps().pages;
+
+  const cards = OPERACION_CARDS.filter(c => pages.includes(c.page));
+  cardsEl.innerHTML = cards.map(c => `
+    <div class="panel" onclick="nav('${c.page}',null)" style="padding:16px;margin:0;cursor:pointer;display:flex;flex-direction:column;gap:8px">
+      <div style="width:34px;height:34px;border-radius:9px;background:var(--border);display:flex;align-items:center;justify-content:center;color:var(--text2)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16" style="width:18px;height:18px">${mbIcon(c.page)}</svg>
+      </div>
+      <div style="font-family:var(--head);font-weight:800;font-size:13px;color:var(--text)">${esc(PAGE_TITLES[c.page]||c.page)}</div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.4">${esc(c.desc)}</div>
+    </div>`).join('') || '<div class="empty-sub" style="padding:14px">No tienes acceso a ningún módulo de Operación todavía.</div>';
+
+  // 4 indicadores clave — cada uno se calcula solo si la cuenta puede ver esa página.
+  // Reutilizan EXACTAMENTE la misma lógica que cada página fuente, para que el número
+  // del hub nunca contradiga lo que se ve al entrar al módulo:
+  //  - Estado de la flota: mismo cálculo que "Disponibilidad flota" de KPIs.
+  //  - Cumplimiento de rutas del día: mismo cálculo que "Cumplimiento del día" de Rutas.
+  //  - Hallazgos de Monitoreo pendientes: mismo criterio (estado != cerrado) que usa
+  //    la propia Bandeja de Monitoreo para sus pendientes.
+  //  - Preventivo próximo a vencer: mismo prevEstado()/umbral de 30 días que usa la
+  //    página de Mantenimiento preventivo para sus secciones "Atrasadas"/"Próximas".
+  const widgets = [];
+  if (pages.includes('flota')){
+    const act = DB.unidades.filter(u => u.estatus === 'activo').length, tot = DB.unidades.length;
+    const pct = tot ? Math.round(act / tot * 100) : 0;
+    widgets.push(`<div class="mcard g" onclick="nav('flota',null)" style="cursor:pointer"><div class="mcard-lbl">Estado de la flota</div><div class="mcard-val">${pct}%</div><div class="mcard-sub">${act} activas de ${tot}</div></div>`);
+  }
+  if (pages.includes('rutas')){
+    try {
+      const hoy = hoyLocal();
+      const { data } = await sb.from('ordenes_servicio').select('estado').eq('fecha', hoy).neq('estado', 'anulada');
+      const filas = data || [], tot = filas.length, comp = filas.filter(o => o.estado === 'completada').length;
+      const pct = tot ? Math.round(comp / tot * 100) : 0;
+      widgets.push(`<div class="mcard b" onclick="nav('rutas',null)" style="cursor:pointer"><div class="mcard-lbl">Cumplimiento de rutas del día</div><div class="mcard-val">${pct}%</div><div class="mcard-sub">${comp} de ${tot} servicios</div></div>`);
+    } catch(e){}
+  }
+  if (pages.includes('bandeja')){
+    try {
+      const { count } = await sb.from('monitoreo_hallazgos').select('id', { count:'exact', head:true }).neq('estado', 'cerrado');
+      widgets.push(`<div class="mcard a" onclick="nav('bandeja',null)" style="cursor:pointer"><div class="mcard-lbl">Hallazgos de Monitoreo pendientes</div><div class="mcard-val">${count || 0}</div><div class="mcard-sub">sin cerrar</div></div>`);
+    } catch(e){}
+  }
+  if (pages.includes('mantenimiento') || pages.includes('preventivo')){
+    try {
+      const [pv, uni] = await Promise.all([
+        sb.from('bg_preventivos').select('unidad_id,siguiente'),
+        sb.from('unidades').select('id,estatus')
+      ]);
+      const activos = new Set((uni.data || []).filter(u => u.estatus !== 'baja').map(u => u.id));
+      const n = (pv.data || []).filter(r => activos.has(r.unidad_id) && ['atrasado','proximo'].includes(prevEstado(r.siguiente))).length;
+      widgets.push(`<div class="mcard r" onclick="nav('mantenimiento',null)" style="cursor:pointer"><div class="mcard-lbl">Preventivo próximo a vencer</div><div class="mcard-val">${n}</div><div class="mcard-sub">atrasado + próximos 30 días</div></div>`);
+    } catch(e){}
+  }
+  metrics.innerHTML = widgets.join('') || '<div class="empty-sub" style="padding:14px">Sin indicadores disponibles para esta cuenta.</div>';
 }
 
 /* ═══════════════════════════════════════════════════════════════════
