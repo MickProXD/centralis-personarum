@@ -17336,12 +17336,14 @@ const OPERACION_CARDS = [
   { page:'sites',         desc:'Sedes y zonas operativas' },
   { page:'geocercas',     desc:'Geocercas de asistencia y de clientes' },
 ];
-async function renderOperacion(){
+function renderOperacion(){
   const metrics = document.getElementById('op-hub-metrics');
   const cardsEl = document.getElementById('op-hub-cards');
   if (!metrics || !cardsEl) return;
   const pages = caps().pages;
 
+  // Tarjetas: no dependen de ninguna consulta (solo de caps().pages, ya en memoria),
+  // así que se pintan de inmediato — nunca hay que esperar red para verlas.
   const cards = OPERACION_CARDS.filter(c => pages.includes(c.page));
   cardsEl.innerHTML = cards.map(c => `
     <div class="panel" onclick="nav('${c.page}',null)" style="padding:16px;margin:0;cursor:pointer;display:flex;flex-direction:column;gap:8px">
@@ -17361,39 +17363,71 @@ async function renderOperacion(){
   //    la propia Bandeja de Monitoreo para sus pendientes.
   //  - Preventivo próximo a vencer: mismo prevEstado()/umbral de 30 días que usa la
   //    página de Mantenimiento preventivo para sus secciones "Atrasadas"/"Próximas".
-  const widgets = [];
+  //
+  // 14-dic-2026 — BUG reportado por Marco (video: "titileos al cambiar de página"):
+  // esta función era 'async' y hacía 3 consultas a Supabase una tras otra con
+  // 'await' ANTES de escribir nada en el DOM, así que #op-hub-metrics se quedaba
+  // completamente vacío/en blanco cada vez que se entraba a Operación (unos
+  // 300-500ms), mientras el resto de la app (Flota, Rutas, Dashboard...) lee datos
+  // ya precargados en DB.* y pinta de inmediato. Fix: la plantilla de cada
+  // indicador se pinta YA, con "…"/"cargando…", y cada consulta corre en paralelo
+  // (no una function async que bloquea el pintado) y solo actualiza su propia
+  // tarjeta cuando responde — la página nunca vuelve a quedar en blanco.
+  const def = [];
+  if (pages.includes('flota')) def.push({ id:'op-w-flota', cls:'g', lbl:'Estado de la flota', pg:'flota' });
+  if (pages.includes('rutas')) def.push({ id:'op-w-rutas', cls:'b', lbl:'Cumplimiento de rutas del día', pg:'rutas' });
+  if (pages.includes('bandeja')) def.push({ id:'op-w-bandeja', cls:'a', lbl:'Hallazgos de Monitoreo pendientes', pg:'bandeja' });
+  if (pages.includes('mantenimiento') || pages.includes('preventivo')) def.push({ id:'op-w-prev', cls:'r', lbl:'Preventivo próximo a vencer', pg:'mantenimiento' });
+
+  metrics.innerHTML = def.map(d => `
+    <div class="mcard ${d.cls}" id="${d.id}" onclick="nav('${d.pg}',null)" style="cursor:pointer">
+      <div class="mcard-lbl">${esc(d.lbl)}</div><div class="mcard-val">…</div><div class="mcard-sub">cargando…</div>
+    </div>`).join('') || '<div class="empty-sub" style="padding:14px">Sin indicadores disponibles para esta cuenta.</div>';
+
+  const setW = (id, val, sub) => {
+    const el = document.getElementById(id); if (!el) return; // la página pudo cambiar mientras la consulta volaba
+    const v = el.querySelector('.mcard-val'), s = el.querySelector('.mcard-sub');
+    if (v) v.textContent = val; if (s) s.textContent = sub;
+  };
+
   if (pages.includes('flota')){
+    // Sin consulta: DB.unidades ya está en memoria (igual que Flota/KPIs), se llena al instante.
     const act = DB.unidades.filter(u => u.estatus === 'activo').length, tot = DB.unidades.length;
     const pct = tot ? Math.round(act / tot * 100) : 0;
-    widgets.push(`<div class="mcard g" onclick="nav('flota',null)" style="cursor:pointer"><div class="mcard-lbl">Estado de la flota</div><div class="mcard-val">${pct}%</div><div class="mcard-sub">${act} activas de ${tot}</div></div>`);
+    setW('op-w-flota', pct + '%', `${act} activas de ${tot}`);
   }
   if (pages.includes('rutas')){
-    try {
-      const hoy = hoyLocal();
-      const { data } = await sb.from('ordenes_servicio').select('estado').eq('fecha', hoy).neq('estado', 'anulada');
-      const filas = data || [], tot = filas.length, comp = filas.filter(o => o.estado === 'completada').length;
-      const pct = tot ? Math.round(comp / tot * 100) : 0;
-      widgets.push(`<div class="mcard b" onclick="nav('rutas',null)" style="cursor:pointer"><div class="mcard-lbl">Cumplimiento de rutas del día</div><div class="mcard-val">${pct}%</div><div class="mcard-sub">${comp} de ${tot} servicios</div></div>`);
-    } catch(e){}
+    (async () => {
+      try {
+        const hoy = hoyLocal();
+        const { data } = await sb.from('ordenes_servicio').select('estado').eq('fecha', hoy).neq('estado', 'anulada');
+        const filas = data || [], tot = filas.length, comp = filas.filter(o => o.estado === 'completada').length;
+        const pct = tot ? Math.round(comp / tot * 100) : 0;
+        setW('op-w-rutas', pct + '%', `${comp} de ${tot} servicios`);
+      } catch(e){ setW('op-w-rutas', '—', 'no disponible'); }
+    })();
   }
   if (pages.includes('bandeja')){
-    try {
-      const { count } = await sb.from('monitoreo_hallazgos').select('id', { count:'exact', head:true }).neq('estado', 'cerrado');
-      widgets.push(`<div class="mcard a" onclick="nav('bandeja',null)" style="cursor:pointer"><div class="mcard-lbl">Hallazgos de Monitoreo pendientes</div><div class="mcard-val">${count || 0}</div><div class="mcard-sub">sin cerrar</div></div>`);
-    } catch(e){}
+    (async () => {
+      try {
+        const { count } = await sb.from('monitoreo_hallazgos').select('id', { count:'exact', head:true }).neq('estado', 'cerrado');
+        setW('op-w-bandeja', count || 0, 'sin cerrar');
+      } catch(e){ setW('op-w-bandeja', '—', 'no disponible'); }
+    })();
   }
   if (pages.includes('mantenimiento') || pages.includes('preventivo')){
-    try {
-      const [pv, uni] = await Promise.all([
-        sb.from('bg_preventivos').select('unidad_id,siguiente'),
-        sb.from('unidades').select('id,estatus')
-      ]);
-      const activos = new Set((uni.data || []).filter(u => u.estatus !== 'baja').map(u => u.id));
-      const n = (pv.data || []).filter(r => activos.has(r.unidad_id) && ['atrasado','proximo'].includes(prevEstado(r.siguiente))).length;
-      widgets.push(`<div class="mcard r" onclick="nav('mantenimiento',null)" style="cursor:pointer"><div class="mcard-lbl">Preventivo próximo a vencer</div><div class="mcard-val">${n}</div><div class="mcard-sub">atrasado + próximos 30 días</div></div>`);
-    } catch(e){}
+    (async () => {
+      try {
+        const [pv, uni] = await Promise.all([
+          sb.from('bg_preventivos').select('unidad_id,siguiente'),
+          sb.from('unidades').select('id,estatus')
+        ]);
+        const activos = new Set((uni.data || []).filter(u => u.estatus !== 'baja').map(u => u.id));
+        const n = (pv.data || []).filter(r => activos.has(r.unidad_id) && ['atrasado','proximo'].includes(prevEstado(r.siguiente))).length;
+        setW('op-w-prev', n, 'atrasado + próximos 30 días');
+      } catch(e){ setW('op-w-prev', '—', 'no disponible'); }
+    })();
   }
-  metrics.innerHTML = widgets.join('') || '<div class="empty-sub" style="padding:14px">Sin indicadores disponibles para esta cuenta.</div>';
 }
 
 /* ═══════════════════════════════════════════════════════════════════
