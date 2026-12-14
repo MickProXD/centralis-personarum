@@ -8196,8 +8196,19 @@ function nav(page, el){
   cerrarMenuMovil();
   marcarInicioModulo(page);
   // Guardia de seguridad por rol (las sub-vistas heredan acceso de su página padre)
+  // 14-dic-2026 — BUG reportado por Marco (ni él, Dirección/CEO, podía navegar):
+  // paginasNav() AGRUPA páginas para el sidebar/tabbar (p.ej. flota/rutas/mantenimiento/
+  // bandeja/casetas/sites/geocercas colapsan en 'operacion'; combustible/preventivo en
+  // 'mantenimiento'), pero varios botones de la app (tarjetas del Dashboard, "Ver todo"
+  // de Flota, "← Regresar"/"← Sedes", el hallazgo del calendario, las pestañas de
+  // Mantenimiento) siguen llamando nav('flota'), nav('sites'), nav('mantenimiento'), etc.
+  // con el nombre individual de la página — como paginasNav() ya no los incluye por
+  // nombre para quien no sea chofer, el guard los rechazaba con "Tu rol no tiene acceso"
+  // y regresaba al dashboard, incluso para Dirección. Fix: la guardia ahora también
+  // acepta cualquier página presente en caps().pages (el permiso real, sin agrupar;
+  // nunca se tocó al crear los hubs), que es lo que de verdad decide el acceso.
   const subvistas = ['expediente','unidad','sitedetail','ajustes','procesodetalle'];
-  if (!subvistas.includes(page) && !paginasNav().includes(page)){
+  if (!subvistas.includes(page) && !paginasNav().includes(page) && !caps().pages.includes(page)){
     toast('Tu rol no tiene acceso a esa sección','error');
     page = paginasNav()[0] || 'dashboard'; el = null;
   }
