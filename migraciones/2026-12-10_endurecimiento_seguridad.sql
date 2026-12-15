@@ -81,9 +81,16 @@ revoke execute on function public.score_eventos_after_ins_umbral()         from 
 --        cualquier archivo de la carpeta del área; se quitó para que el
 --        archivo siga exactamente a la fila. Así, si mañana se limita un
 --        proceso en la tabla, su archivo queda limitado solo.)
---      - Subir/reemplazar: RH/Dirección, o en la carpeta de su propia área
+--      - Subir/reemplazar: RH/Dirección, en la carpeta de su propia área,
+--        o quien tenga el permiso extra de Procesos con escritura
 --        (igual que la regla para crear procesos).
---      - Borrar: RH/Dirección o quien lo subió.
+--      - Borrar: RH/Dirección, quien lo subió, o quien tenga el permiso
+--        extra de Procesos con escritura.
+--    (Ajuste 15-dic-2026: el 14-dic entró a producción el permiso por
+--    persona tiene_permiso_modulo('procesos', ...) en la tabla. Ver ya lo
+--    respeta solo, porque consulta la tabla. Subir, cambiar y borrar se
+--    alinearon aquí para que a quien se le dio ese permiso no le falle
+--    la subida del archivo.)
 --    La app sube a "<area>/<fecha>_<nombre>", así que sigue funcionando.
 -- ---------------------------------------------------------------------
 drop policy if exists procesos_storage on storage.objects;
@@ -109,6 +116,7 @@ create policy procesos_storage_insert on storage.objects
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
       or (storage.foldername(name))[1] = public.area_proceso_del_usuario()
+      or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   );
 
@@ -118,12 +126,14 @@ create policy procesos_storage_update on storage.objects
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
       or owner_id = auth.uid()::text
+      or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   )
   with check (
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
       or (storage.foldername(name))[1] = public.area_proceso_del_usuario()
+      or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   );
 
@@ -133,6 +143,7 @@ create policy procesos_storage_delete on storage.objects
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
       or owner_id = auth.uid()::text
+      or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   );
 
