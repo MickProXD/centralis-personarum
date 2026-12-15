@@ -6392,7 +6392,13 @@ async function cargarPerfilYActivarSesion(){
   // error en ESTA pantalla nunca vuelva a bloquear el resto del login, se envuelve en
   // try/catch: si algo truena aquí, se manda a Sentry para enterarnos, pero el resto de
   // la sesión (que ya quedó completamente lista arriba) sigue funcionando con normalidad.
+  // 15-dic-2026 — DIAGNÓSTICO TEMPORAL: a Marco le sigue saliendo esta pantalla con su
+  // propia cuenta (ya completa según la base de datos, confirmado dos veces incluso
+  // simulando sus permisos reales). No encuentro la causa revisando el código a simple
+  // vista, así que esto muestra en pantalla el valor exacto que el navegador está
+  // viendo en este momento, para no seguir adivinando. Quitar en cuanto se resuelva.
   if (!profile.cuestionario_completado){
+    toast(`DEBUG: cuestionario_completado=${JSON.stringify(profile.cuestionario_completado)} (tipo ${typeof profile.cuestionario_completado}) · id=${profile.id}`, 'info');
     try { await abrirCuestionarioBienvenida(profile); }
     catch(e){ Sentry.captureException(e); toast('No se pudo abrir el formulario de bienvenida. Puedes seguir usando la app; avísale a soporte.','error'); }
   }
