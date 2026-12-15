@@ -6768,12 +6768,24 @@ async function guardarPermisosModuloDesdeGrid(userId){
   }
 }
 
+// 15-dic-2026 — BUG reportado por Marco: la pantalla de "Bienvenida" (cuestionario de
+// Área/Bio-Nave/Funciones) es solo para cuentas NUEVAS que nunca se han configurado —
+// pero le seguía saliendo a la cuenta de su papá aunque Área y Bio-Nave YA estaban
+// asignadas. La causa: cuando Dirección edita el perfil de alguien aquí (Personal →
+// Editar perfil) y le pone Área/Bio-Nave a mano, este guardado nunca marcaba
+// "cuestionario_completado", así que la cuenta seguía contando como "nueva sin
+// contestar" aunque ya tuviera los datos — y en el siguiente login le volvía a salir
+// el cuestionario (vacío, sin ni siquiera traer lo que ya tenía guardado). Fix: si
+// aquí se le asignan Área Y Bio-Nave a la cuenta, se da por completado el cuestionario
+// — ya cumplió el propósito de ese paso (que la cuenta quede configurada), sin
+// importar si fue la propia persona o Dirección quien lo llenó.
 async function guardarEdicionPerfil(){
   if (!_epUsuarioId) return;
   const role = document.getElementById('ep-role').value;
   const area_id = document.getElementById('ep-area').value || null;
   const bio_nave_id = document.getElementById('ep-bionave').value || null;
-  const { error } = await sb.from('profiles').update({ role, area_id, bio_nave_id, ...leerCamposRol('ep') }).eq('id', _epUsuarioId);
+  const cuestionario_completado = (area_id && bio_nave_id) ? true : undefined;
+  const { error } = await sb.from('profiles').update({ role, area_id, bio_nave_id, ...(cuestionario_completado ? { cuestionario_completado } : {}), ...leerCamposRol('ep') }).eq('id', _epUsuarioId);
   if (error){ document.getElementById('err-ep').textContent = error.message; document.getElementById('err-ep').classList.add('show'); return; }
   if (document.getElementById('ep-permisos-modulo-wrap').style.display !== 'none'){
     try { await guardarPermisosModuloDesdeGrid(_epUsuarioId); }
