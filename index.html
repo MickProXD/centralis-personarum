@@ -5870,9 +5870,16 @@ async function verRevisar(){
   // un overlay que no se cierra, mostramos el aviso de todas formas — esta tarjeta tiene
   // más z-index que cualquier modal, así que se ve por encima y permite actualizar aunque
   // el modal atorado siga detrás.
+  // 15-dic-2026 (2a vuelta): bajamos de 3 intentos (~15 min) a 1 (~5 min, o antes si
+  // la persona cambia de pestaña/app y vuelve, porque eso dispara un chequeo inmediato
+  // vía visibilitychange). Con 3 intentos, alguien que abre la app, ve la pantalla
+  // atorada y la cierra frustrado —en vez de dejarla abierta 15 minutos— nunca junta
+  // los 3 chequeos y se queda esperando para siempre un aviso que no llega. Con 1 intento
+  // sigue sin interrumpir un formulario normal a medio llenar (nadie tarda 5 min en elegir
+  // 2 selects y escribir una línea), pero corta a un tercio el peor caso de espera.
   if (document.querySelector('.overlay.open')){
     _verBloqueos++;
-    if (_verBloqueos < 3) return;
+    if (_verBloqueos < 1) return;
   } else {
     _verBloqueos = 0;
   }
