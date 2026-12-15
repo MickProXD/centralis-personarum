@@ -5844,7 +5844,7 @@ async function renderManual(){
   _manLS('man_ver', M.version); // al abrir el manual se da por enterado de las novedades
 }
 /* Versión nueva: si publicamos una mejora mientras alguien tiene la app abierta, le avisamos para que actualice (si no, sigue usando la versión vieja) */
-let _verFirma = null, _verAvisado = false;
+let _verFirma = null, _verAvisado = false, _verBloqueos = 0;
 async function verLeerFirma(){
   try { const r = await fetch(location.pathname, { method:'HEAD', cache:'no-store' }); const f = (r.headers.get('etag') || '') + '|' + (r.headers.get('last-modified') || ''); return f === '|' ? null : f; } catch(e){ return null; }
 }
@@ -5853,7 +5853,23 @@ async function verRevisar(){
   const f = await verLeerFirma(); if (!f) return;
   if (!_verFirma){ _verFirma = f; return; }
   if (f === _verFirma) return;
-  if (document.querySelector('.overlay.open, #ses-vel')) return; // no interrumpir: se reintenta en el siguiente chequeo
+  if (document.getElementById('ses-vel')) return; // esta misma tarjeta ya se está mostrando
+  // 15-dic-2026 — BUG reportado por Marco/Edgar: alguien que se quedaba atorado en un
+  // modal roto (como pasó con "Bienvenida", sin botón para cerrarlo) NUNCA veía este
+  // aviso de actualizar, porque de por sí se saltaba mientras hubiera un '.overlay.open'
+  // — así que cerrar sesión y volver a entrar no ayudaba: seguían corriendo el mismo
+  // JavaScript viejo y roto ya cargado en el navegador, en vez de bajar el fix. Seguimos
+  // dándole un par de chances a que el modal se cierre solo (no queremos interrumpir un
+  // formulario normal a medio llenar), pero si ya van 3 chequeos (~15 min) topando con
+  // un overlay que no se cierra, mostramos el aviso de todas formas — esta tarjeta tiene
+  // más z-index que cualquier modal, así que se ve por encima y permite actualizar aunque
+  // el modal atorado siga detrás.
+  if (document.querySelector('.overlay.open')){
+    _verBloqueos++;
+    if (_verBloqueos < 3) return;
+  } else {
+    _verBloqueos = 0;
+  }
   _verAvisado = true;
   sesTarjeta('🆕', 'Hay una versión nueva', 'Mejoramos Bio-centralis. Actualiza para usar lo más reciente; tus datos no se pierden.', [
     { t:'Actualizar ahora', primary:true, f: () => { const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.toString()); } },
