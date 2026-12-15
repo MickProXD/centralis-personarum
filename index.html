@@ -510,7 +510,7 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
    antes de aparecer en cascada. Eso es justo lo que se veía como "parpadeo":
    cada vez que cambiabas de sección, sus tarjetas se apagaban y volvían a
    encenderse escalonadamente. Era puramente decorativo (sin función), así que
-   se quita en vez de intentar que corra una sola vez por página.
+   se quita en vez de intentar que corra una sola vez por página. */
 .mcard{transition:border-color .15s,transform .18s ease,box-shadow .18s ease}
 .mcard:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .btn{transition:transform .12s ease,filter .15s}
@@ -1004,13 +1004,6 @@ select.form-input option{background:var(--bg2)}
 </head>
 <body>
 
-<!-- 15-dic-2026 — MARCADOR TEMPORAL DE VERSIÓN: para comprobar, sin necesidad de
-     iniciar sesión ni de que pase nada más, si el navegador está cargando este
-     archivo tal cual está aquí (y no una copia vieja guardada en caché en algún
-     lado). Se ve siempre, desde la pantalla de acceso. Quitar en cuanto se
-     resuelva el misterio del cuestionario de Bienvenida. -->
-<div style="position:fixed;bottom:4px;right:4px;z-index:99999;background:#000;color:#0f0;font:10px monospace;padding:2px 6px;border-radius:4px;opacity:.85;pointer-events:none">build 2afb41e+1</div>
-
 <!-- ═══════════════════════════════════════════════════════════════════
      PORTAL DE ACCESO — cubre toda la interfaz hasta autenticar.
      Modo "setup": primera vez (sin cuentas) → crear cuenta Dirección/CEO.
@@ -1210,7 +1203,6 @@ select.form-input option{background:var(--bg2)}
     <div class="modal-head"><div class="modal-title">Bienvenida — antes de continuar</div></div>
     <div class="modal-body">
       <div style="font-size:11px;color:var(--text2);margin-bottom:14px;line-height:1.6">Completa esta información una sola vez. Quedará reflejada en tu expediente de Personal.</div>
-      <div id="bv-debug" style="font-size:11px;font-weight:800;color:#fff;background:#c23b3b;padding:8px 10px;border-radius:6px;margin-bottom:12px;word-break:break-all"></div>
       <label class="form-lbl req">Área</label>
       <select class="form-input" id="bv-area" style="margin-bottom:10px"></select>
       <label class="form-lbl req">Bio-Nave / Oficina</label>
@@ -6400,13 +6392,7 @@ async function cargarPerfilYActivarSesion(){
   // error en ESTA pantalla nunca vuelva a bloquear el resto del login, se envuelve en
   // try/catch: si algo truena aquí, se manda a Sentry para enterarnos, pero el resto de
   // la sesión (que ya quedó completamente lista arriba) sigue funcionando con normalidad.
-  // 15-dic-2026 — DIAGNÓSTICO TEMPORAL: a Marco le sigue saliendo esta pantalla con su
-  // propia cuenta (ya completa según la base de datos, confirmado dos veces incluso
-  // simulando sus permisos reales). No encuentro la causa revisando el código a simple
-  // vista, así que esto muestra en pantalla el valor exacto que el navegador está
-  // viendo en este momento, para no seguir adivinando. Quitar en cuanto se resuelva.
   if (!profile.cuestionario_completado){
-    toast(`DEBUG: cuestionario_completado=${JSON.stringify(profile.cuestionario_completado)} (tipo ${typeof profile.cuestionario_completado}) · id=${profile.id}`, 'info');
     try { await abrirCuestionarioBienvenida(profile); }
     catch(e){ Sentry.captureException(e); toast('No se pudo abrir el formulario de bienvenida. Puedes seguir usando la app; avísale a soporte.','error'); }
   }
@@ -6425,13 +6411,6 @@ async function cargarPerfilYActivarSesion(){
 // depender de una variable que no existe en este alcance, el perfil se recibe como
 // parámetro desde quien sí lo tiene (cargarPerfilYActivarSesion).
 async function abrirCuestionarioBienvenida(profile){
-  // 15-dic-2026 — DIAGNÓSTICO TEMPORAL (reemplaza al toast DEBUG anterior, que no se
-  // alcanzó a ver / capturar en dos pruebas de Marco pese a que el modal sí se abrió):
-  // esto se escribe DENTRO del propio modal, de forma permanente (no desaparece a los
-  // 3s como un toast), para poder verlo y mandarlo en una foto sin prisa. Quitar en
-  // cuanto se resuelva.
-  const dbg = document.getElementById('bv-debug');
-  if (dbg) dbg.textContent = `DEBUG: cuestionario_completado=${JSON.stringify(profile.cuestionario_completado)} (tipo ${typeof profile.cuestionario_completado}) · id=${profile.id} · rama=${JSON.stringify(profile.rama)}`;
   // Ramas administrativas: solo se preguntan aquí si esta cuenta se creó directamente (sin solicitud previa) y nunca las contestó
   const ramasWrap = document.getElementById('bv-ramas-wrap');
   if (!profile.rama){
