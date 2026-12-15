@@ -166,6 +166,10 @@ grant execute on function public.exportar_respaldo_completo() to authenticated;
 -- pueden hacerlo. Con este candado, si no eres Dirección la base responde con
 -- un mensaje claro y pide usar la baja (que guarda el historial).
 -- auth.uid() vacío = procesos internos del servidor; a esos no se les bloquea.
+-- Nota 15-dic: el 14-dic se agregó el permiso extra por persona ('personal').
+-- Ese permiso deja ver, crear y editar colaboradores, pero NO borrar: este
+-- candado aplica igual a quien lo tenga. La migración no cambia ninguna regla
+-- (política RLS) de colaboradores ni de permisos; solo agrega este candado.
 create or replace function public.colaborador_borrar_guard()
 returns trigger language plpgsql set search_path = public as $$
 begin
