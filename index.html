@@ -1240,8 +1240,14 @@ select.form-input option{background:var(--bg2)}
       </div>
       <div class="form-err" id="err-bienvenida" style="margin-top:8px">—</div>
     </div>
-    <div class="modal-foot">
+    <div class="modal-foot" style="flex-direction:column;gap:8px">
       <button class="btn primary" style="width:100%;justify-content:center" onclick="guardarCuestionarioBienvenida()">Guardar y entrar</button>
+      <!-- 15-dic-2026: este modal no se puede cerrar hasta completarlo (es obligatorio),
+           así que si algo vuelve a salir mal aquí (como ya pasó), la persona queda
+           atorada sin ninguna salida. Esta liga no evita el cuestionario — solo cierra
+           la sesión para que pueda intentar entrar de nuevo, en vez de quedar sin ninguna
+           opción en pantalla. -->
+      <a href="#" onclick="cerrarSesion();return false" style="font-size:11px;color:var(--text3);text-align:center;text-decoration:underline">¿Problemas para continuar? Cerrar sesión</a>
     </div>
   </div>
 </div>
@@ -6374,7 +6380,15 @@ async function cargarPerfilYActivarSesion(){
   await verificarPasswordForzado();
   await actualizarIconoPasswordSidebar();
 
-  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida(profile);
+  // 15-dic-2026: este cuestionario ya se rompió una vez por un bug inesperado (ver nota
+  // abajo) y dejó a varias personas atoradas sin poder usar la app. Para que un futuro
+  // error en ESTA pantalla nunca vuelva a bloquear el resto del login, se envuelve en
+  // try/catch: si algo truena aquí, se manda a Sentry para enterarnos, pero el resto de
+  // la sesión (que ya quedó completamente lista arriba) sigue funcionando con normalidad.
+  if (!profile.cuestionario_completado){
+    try { await abrirCuestionarioBienvenida(profile); }
+    catch(e){ Sentry.captureException(e); toast('No se pudo abrir el formulario de bienvenida. Puedes seguir usando la app; avísale a soporte.','error'); }
+  }
 }
 
 // 15-dic-2026 — BUG CONFIRMADO reportado por Marco (Samia y "Eli" atoradas en esta
