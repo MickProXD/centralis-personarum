@@ -1203,6 +1203,7 @@ select.form-input option{background:var(--bg2)}
     <div class="modal-head"><div class="modal-title">Bienvenida — antes de continuar</div></div>
     <div class="modal-body">
       <div style="font-size:11px;color:var(--text2);margin-bottom:14px;line-height:1.6">Completa esta información una sola vez. Quedará reflejada en tu expediente de Personal.</div>
+      <div id="bv-debug" style="font-size:11px;font-weight:800;color:#fff;background:#c23b3b;padding:8px 10px;border-radius:6px;margin-bottom:12px;word-break:break-all"></div>
       <label class="form-lbl req">Área</label>
       <select class="form-input" id="bv-area" style="margin-bottom:10px"></select>
       <label class="form-lbl req">Bio-Nave / Oficina</label>
@@ -6417,6 +6418,13 @@ async function cargarPerfilYActivarSesion(){
 // depender de una variable que no existe en este alcance, el perfil se recibe como
 // parámetro desde quien sí lo tiene (cargarPerfilYActivarSesion).
 async function abrirCuestionarioBienvenida(profile){
+  // 15-dic-2026 — DIAGNÓSTICO TEMPORAL (reemplaza al toast DEBUG anterior, que no se
+  // alcanzó a ver / capturar en dos pruebas de Marco pese a que el modal sí se abrió):
+  // esto se escribe DENTRO del propio modal, de forma permanente (no desaparece a los
+  // 3s como un toast), para poder verlo y mandarlo en una foto sin prisa. Quitar en
+  // cuanto se resuelva.
+  const dbg = document.getElementById('bv-debug');
+  if (dbg) dbg.textContent = `DEBUG: cuestionario_completado=${JSON.stringify(profile.cuestionario_completado)} (tipo ${typeof profile.cuestionario_completado}) · id=${profile.id} · rama=${JSON.stringify(profile.rama)}`;
   // Ramas administrativas: solo se preguntan aquí si esta cuenta se creó directamente (sin solicitud previa) y nunca las contestó
   const ramasWrap = document.getElementById('bv-ramas-wrap');
   if (!profile.rama){
