@@ -6358,16 +6358,22 @@ async function cargarPerfilYActivarSesion(){
   await verificarPasswordForzado();
   await actualizarIconoPasswordSidebar();
 
-  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida();
+  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida(profile);
 }
 
-async function abrirCuestionarioBienvenida(){
-  const { data: areas } = await sb.from('areas').select('*').order('nombre');
-  const { data: bionaves } = await sb.from('bio_naves').select('*').order('nombre');
-  const areaSel = document.getElementById('bv-area');
-  const bnSel = document.getElementById('bv-bionave');
-  areaSel.innerHTML = '<option value="">— Seleccionar —</option>' + (areas||[]).map(a=>`<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
-  bnSel.innerHTML = '<option value="">— Seleccionar —</option>' + (bionaves||[]).map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
+// 15-dic-2026 — BUG CONFIRMADO reportado por Marco (Samia y "Eli" atoradas en esta
+// pantalla, sin poder avanzar): esta función leía "profile.rama", pero "profile" NUNCA
+// existió aquí — es una constante local de cargarPerfilYActivarSesion() (la función de
+// arriba), y abrirCuestionarioBienvenida() es una función DISTINTA, declarada aparte:
+// no comparte ese "profile", lo cual rompía con "ReferenceError: profile is not defined"
+// en cuanto se ejecutaba esta línea (lo comprobé aparte en Node para confirmarlo). Por
+// qué nadie lo notó antes: este cuestionario solo se dispara para una cuenta creada
+// DIRECTAMENTE (sin pasar por una solicitud, que ya pregunta esto por su cuenta) y que
+// nunca lo contestó — Samia/Eli parecen ser de las primeras cuentas en pasar por esta
+// ruta, así que fue la primera vez que el error se topó con alguien real. Fix: en vez de
+// depender de una variable que no existe en este alcance, el perfil se recibe como
+// parámetro desde quien sí lo tiene (cargarPerfilYActivarSesion).
+async function abrirCuestionarioBienvenida(profile){
   // Ramas administrativas: solo se preguntan aquí si esta cuenta se creó directamente (sin solicitud previa) y nunca las contestó
   const ramasWrap = document.getElementById('bv-ramas-wrap');
   if (!profile.rama){
@@ -6376,6 +6382,50 @@ async function abrirCuestionarioBienvenida(){
     solActualizarZona('bv');
   } else ramasWrap.style.display = 'none';
   openModal('modal-bienvenida');
+  await cargarCatalogosBienvenida();
+}
+
+// 15-dic-2026 — BUG reportado por Marco (Samia y "Eli" se quedaban atoradas en este
+// cuestionario: los selects de Área y Bio-Nave no mostraban ninguna opción y, como
+// este modal no tiene botón para cerrarlo, se quedaban sin poder usar la app).
+// Causa: el código original pedía 'areas'/'bio_naves' UNA sola vez, sin checar si
+// la consulta falló o volvió vacía (p.ej. por una conexión móvil lenta justo al
+// iniciar sesión) — y como no había ningún aviso ni forma de reintentar, un select
+// vacío se quedaba vacío para siempre y la persona no podía completar el formulario
+// ni salir de él. Fix: función aparte, reintentable, que muestra "Cargando…" mientras
+// pide los datos, reintenta sola hasta 3 veces si algo sale mal o vuelve vacío, y si
+// aun así falla, deja un aviso con un enlace "Reintentar" en vez de selects mudos.
+async function cargarCatalogosBienvenida(intento){
+  intento = intento || 1;
+  const areaSel = document.getElementById('bv-area');
+  const bnSel = document.getElementById('bv-bionave');
+  const err = document.getElementById('err-bienvenida');
+  areaSel.innerHTML = '<option value="">Cargando…</option>';
+  bnSel.innerHTML = '<option value="">Cargando…</option>';
+  err.classList.remove('show');
+  let areas, bionaves, huboError = false;
+  try {
+    const [ra, rb] = await Promise.all([
+      sb.from('areas').select('*').order('nombre'),
+      sb.from('bio_naves').select('*').order('nombre')
+    ]);
+    areas = ra.data; bionaves = rb.data;
+    huboError = !!ra.error || !!rb.error;
+  } catch(e){ huboError = true; }
+  const vacio = huboError || !areas || !areas.length || !bionaves || !bionaves.length;
+  if (vacio && intento < 3){
+    await new Promise(r => setTimeout(r, 900));
+    return cargarCatalogosBienvenida(intento + 1);
+  }
+  if (vacio){
+    areaSel.innerHTML = '<option value="">— No se pudo cargar —</option>';
+    bnSel.innerHTML = '<option value="">— No se pudo cargar —</option>';
+    err.innerHTML = 'No se pudieron cargar las opciones (revisa tu conexión a internet). <a href="#" onclick="cargarCatalogosBienvenida();return false" style="color:inherit;text-decoration:underline;font-weight:800">Reintentar</a>';
+    err.classList.add('show');
+    return;
+  }
+  areaSel.innerHTML = '<option value="">— Seleccionar —</option>' + areas.map(a=>`<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
+  bnSel.innerHTML = '<option value="">— Seleccionar —</option>' + bionaves.map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
 }
 
 async function guardarCuestionarioBienvenida(){
