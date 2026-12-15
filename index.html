@@ -497,12 +497,20 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
 @keyframes movInR{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:none}}
 @keyframes movInL{from{opacity:0;transform:translateX(-42px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.hoja-agua-nivel,.hoja-ola,.carga-pts i{animation:none}.hoja-agua-nivel{transform:translateY(10%)}.mov-in-r,.mov-in-l{animation:none}}
-/* Movimiento: entrada escalonada de tarjetas, elevación al pasar el cursor, confeti y +puntos */
-.page.active .mcard,.page.active .panel{animation:fadeUp .35s ease backwards}
-.page.active .mcard:nth-child(2),.page.active .panel:nth-of-type(2){animation-delay:.05s}
-.page.active .mcard:nth-child(3),.page.active .panel:nth-of-type(3){animation-delay:.1s}
-.page.active .mcard:nth-child(4),.page.active .panel:nth-of-type(4){animation-delay:.15s}
-.page.active .mcard:nth-child(n+5),.page.active .panel:nth-of-type(n+5){animation-delay:.2s}
+/* Movimiento: elevación al pasar el cursor, confeti y +puntos.
+   14-dic-2026 — BUG reportado por Marco ("titileos" al cambiar de página, en
+   CUALQUIER sección, no solo en Operación): aquí vivía una animación de "entrada
+   escalonada" (.page.active .mcard/.panel con fadeUp + animation-delay por
+   posición y fill-mode 'backwards'). El problema es que está atada al selector
+   '.page.active', no a una clase que JS pusiera una sola vez: nav() quita y
+   vuelve a poner 'active' en cada cambio de página (incluso a una que ya
+   visitaste), así que el selector vuelve a "matchear" desde cero y el navegador
+   repite TODA la animación en cada tarjeta/panel — con 'backwards' las tarjetas
+   se quedan invisibles durante su retraso (0/.05/.1/.15/.2s según su posición)
+   antes de aparecer en cascada. Eso es justo lo que se veía como "parpadeo":
+   cada vez que cambiabas de sección, sus tarjetas se apagaban y volvían a
+   encenderse escalonadamente. Era puramente decorativo (sin función), así que
+   se quita en vez de intentar que corra una sola vez por página.
 .mcard{transition:border-color .15s,transform .18s ease,box-shadow .18s ease}
 .mcard:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .btn{transition:transform .12s ease,filter .15s}
@@ -1274,6 +1282,19 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
       <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
       Dashboard
     </div>
+    <!-- Hub "Operación" (14-dic-2026): Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+         Monitoreo, Sedes y Geocercas se agrupan en esta página (mini-dashboard +
+         tarjetas, ver renderOperacion()) para todos los roles EXCEPTO chofer — Marco
+         pidió (14-dic-2026) que los choferes conserven su acceso directo de 1 toque a
+         Mi unidad/Mi ruta/Mantenimiento. Por eso los .sb-item de esos módulos NO se
+         borraron: siguen abajo, intactos, y applyRoleVisibility() (línea ~5384, ya
+         existente, no se tocó) los oculta automáticamente para cualquier rol cuyo
+         paginasNav() no los incluya — que es exactamente "todos menos chofer", por la
+         excepción agregada en paginasNav() más arriba. Cero lógica especial aquí. -->
+    <div class="sb-item" data-page="operacion" onclick="nav('operacion',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16"><rect x="1.8" y="1.8" width="5" height="5" rx="1.1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.1"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.1"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.1"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>
+      Operación <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+    </div>
     <div class="sb-subgrp" data-subgrp="gente-flota">
       <div class="sb-subsec" onclick="toggleSubgrp(this)">
         <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>
@@ -1294,23 +1315,15 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         </div>
         <div class="sb-item" data-page="mantenimiento" onclick="nav('mantenimiento',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M10.5 2.5a3.5 3.5 0 00-3.2 4.8L2.5 12.1a1.3 1.3 0 001.8 1.8l4.8-4.8a3.5 3.5 0 004.8-3.2l-2.2 2.2-2-.5-.5-2 2.2-2.2c-.3-.2-.6-.9-.9-.9z"/></svg>
-          Mantenimiento <span id="bdg-mant" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
-        </div>
-        <div class="sb-item" data-page="combustible" onclick="nav('combustible',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
-          Combustibles
-        </div>
-        <div class="sb-item" data-page="preventivo" onclick="nav('preventivo',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
-          Mantenimiento preventivo <span id="bdg-preventivo" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+          Mantenimiento
         </div>
         <div class="sb-item" data-page="bandeja" onclick="nav('bandeja',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.3"/><path d="M2 7h12M5.5 10h2"/></svg>
-          Bandeja de Monitoreo <span id="bdg-bandeja" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+          Bandeja de Monitoreo
         </div>
         <div class="sb-item" data-page="casetas" onclick="nav('casetas',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="8" rx="1.3"/><path d="M5 5V3.5a1.5 1.5 0 013 0V5M9 5V3.5a1.5 1.5 0 013 0V5"/></svg>
-          Casetas <span id="bdg-casetas" style="display:none;background:#d64545;color:#fff;border-radius:999px;min-width:16px;height:16px;padding:0 5px;font-size:10px;font-weight:800;align-items:center;justify-content:center;margin-left:auto"></span>
+          Casetas
         </div>
       </div>
     </div>
@@ -1604,6 +1617,37 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         </div>
       </div>
       <div id="geo-list" class="geo-grid"></div>
+
+      <div class="geo-head" style="margin-top:34px">
+        <div class="geo-head-ico"><svg fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 16 16"><path d="M8 1c3 0 5.5 2.4 5.5 5.5C13.5 11 8 15 8 15S2.5 11 2.5 6.5C2.5 3.4 5 1 8 1z"/><circle cx="8" cy="6.3" r="1.8"/></svg></div>
+        <div>
+          <div class="geo-head-t">Geocercas de clientes (revisión de pines)</div>
+          <div class="geo-head-s">Cada cliente de las rutas tiene un pin propuesto automáticamente a partir de su dirección — ningún pin es confiable hasta que lo revises: arrástralo a la ubicación real y confirma. Solo los clientes marcados "Revisado" se podrán usar después para generar órdenes de servicio automáticas por geocerca.</div>
+        </div>
+      </div>
+      <div id="geocc-resumen" class="geo-card" style="margin-bottom:14px"></div>
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div style="flex:1 1 320px;min-width:280px;max-width:400px">
+          <select id="geocc-filtro-ruta" class="geo-input" onchange="renderGeoClientesLista()" style="margin-bottom:8px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--g-border)"></select>
+          <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--g-ink2);margin-bottom:10px">
+            <input type="checkbox" id="geocc-ver-revisados" onchange="renderGeoClientesLista()"> Mostrar también los ya revisados
+          </label>
+          <div id="geocc-lista" style="max-height:600px;overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+        <div style="flex:2 1 420px;min-width:320px">
+          <div id="geocc-mapa" class="geo-map" style="height:460px"></div>
+          <div class="geo-radio-row" style="margin-top:10px">
+            <label>Radio: <strong id="geocc-rad-val">80</strong> m</label>
+            <input type="range" min="20" max="400" step="10" value="80" id="geocc-rad" oninput="geoClienteCambiarRadio(this.value)">
+          </div>
+          <div id="geocc-detalle" class="geo-hint" style="margin-top:8px;font-size:11.5px;line-height:1.5"></div>
+          <div class="geo-actions" style="margin-top:10px">
+            <button class="geo-btn" onclick="geoClienteSinUbicacion()">Sin ubicación clara</button>
+            <button class="geo-btn" onclick="geoClienteOmitir()">Omitir por ahora</button>
+            <button class="geo-btn primary" onclick="geoClienteConfirmar()">Confirmar y siguiente →</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- DETALLE DE SITE -->
@@ -1679,16 +1723,18 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         <select id="filter-puesto" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos los puestos</option><option>Chofer</option><option>Auxiliar</option><option>Supervisor</option><option>Administrativo</option></select>
         <select id="filter-estatus" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos</option><option value="activo">Activos</option><option value="baja">Bajas</option></select>
         <select id="filter-site" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todas las sedes</option></select>
+        <div id="colab-vista-toggle"></div>
         <div class="ml" style="display:flex;gap:8px">
           <button class="btn primary" data-min-role="supervisor" onclick="openModal('modal-alta-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta colaborador</button>
           <button class="btn danger" data-min-role="admin" onclick="openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 11 11"><path d="M2 9l7-7M9 9L2 2"/></svg>Baja colaborador</button>
           <button class="btn danger btn-sol-baja" style="display:none" onclick="solicitarBajaRH()">Solicitar baja a RH</button>
         </div>
       </div>
-      <div class="panel" id="colab-panel">
+      <div class="panel" id="colab-tabla-panel">
         <div class="ctbl-hdr"><div></div><div></div><div class="col-h">Colaborador</div><div class="col-h">Puesto</div><div class="col-h">Sede</div><div class="col-h">Unidad</div><div class="col-h">Docs</div><div class="col-h">Estatus</div></div>
         <div id="colab-body"></div>
       </div>
+      <div id="colab-cards" style="display:none"></div>
     </div>
 
     <!-- EXPEDIENTE -->
@@ -1769,18 +1815,30 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
       </div>
     </div>
 
+    <!-- OPERACIÓN — hub que agrupa Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+         Monitoreo, Sedes y Geocercas (14-dic-2026, ver OPERACION_SUBPAGINAS y
+         renderOperacion()). Las páginas de cada módulo siguen existiendo tal cual
+         (#page-flota, #page-rutas, etc.) — esta es solo una pantalla de entrada. -->
+    <div id="page-operacion" class="page fadein">
+      <div class="row" style="margin-bottom:14px"><div style="font-family:var(--head);font-size:13px;font-weight:800;color:var(--text2)">Operación · Vista general</div></div>
+      <div class="metrics c4" id="op-hub-metrics"></div>
+      <div id="op-hub-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:18px"></div>
+    </div>
+
     <!-- FLOTA -->
     <div id="page-flota" class="page fadein">
       <div class="row" id="flota-toolbar" style="margin-bottom:14px;flex-wrap:wrap;gap:8px">
         <input id="search-unidad" type="text" placeholder="Buscar por BAK, marca o modelo..." oninput="renderFlotaDebounced()" style="flex:1;max-width:240px;padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:var(--body);font-size:12px;outline:none">
         <select id="filter-estatus-flota" onchange="renderFlota()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos</option><option value="activo">Activo</option><option value="taller">En taller</option><option value="baja">Baja temporal</option></select>
         <select id="filter-tipo-flota" onchange="renderFlota()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todos los tipos</option><option>Recolector</option><option>Hooklift</option><option>Skiploader</option><option>Compactador</option></select>
+        <div id="flota-vista-toggle"></div>
         <button class="btn primary ml" data-min-role="supervisor" onclick="openModal('modal-alta-unidad')"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta unidad</button>
       </div>
-      <div class="panel">
+      <div class="panel" id="flota-tabla-panel">
         <div class="ftbl-hdr"><div></div><div class="col-h">BAK</div><div class="col-h">Unidad</div><div class="col-h">Tipo</div><div class="col-h">Chofer</div><div class="col-h">Estatus</div><div class="col-h" style="text-align:center;font-size:8px">Póliza</div><div class="col-h" style="text-align:center;font-size:8px">Verif.</div><div class="col-h" style="text-align:center;font-size:8px">Circ.</div></div>
         <div id="flota-body"></div>
       </div>
+      <div id="flota-cards" style="display:none"></div>
       <div class="row" id="flota-leyenda" style="gap:12px;margin-top:8px">
         <div class="leg"><div class="pip ok" style="margin:0"></div><span style="font-family:var(--head);font-size:10px;font-weight:700;color:var(--text2)">Vigente</span></div>
         <div class="leg"><div class="pip w" style="margin:0"></div><span style="font-family:var(--head);font-size:10px;font-weight:700;color:var(--text2)">Próximo</span></div>
@@ -2005,24 +2063,83 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
     <div id="seg-bar"></div><div id="seg-body"></div><div id="seg-extra" style="display:none"></div>
   </div>
 
-  <!-- INFORME DE MANTENIMIENTO -->
-  <div id="page-mantenimiento" class="page fadein" style="max-width:820px;margin:0 auto">
+  <!-- MANTENIMIENTO (unificado 12-dic-2026: General + Preventivo + Combustibles viven aquí
+       como pestañas de un solo módulo — antes eran 3 accesos independientes en el sidebar y
+       en el shell móvil; Marco pidió que dejaran de aparecer como módulos separados. Qué
+       pestañas se muestran sigue dependiendo, sin tocar nada más, de caps().pages (rol +
+       permisos de módulo extra v2) — ver mantTabsDisponibles(). -->
+  <div id="page-mantenimiento" class="page fadein">
     <div class="row" style="margin-bottom:14px"><div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento</div></div>
-    <div id="mant-body"></div>
+    <div id="mant-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"></div>
+
+    <div id="mant-pane-general" style="max-width:820px;margin:0 auto">
+      <div id="mant-body"></div>
+    </div>
+
+    <div id="mant-pane-preventivo" style="max-width:900px;margin:0 auto">
+      <div class="metrics c4" style="margin-bottom:14px">
+        <div class="kpi-card mcard r"><div class="mcard-lbl">Atrasadas</div><div class="mcard-val" id="prev-kpi-atrasado">0</div></div>
+        <div class="kpi-card mcard a"><div class="mcard-lbl">Próximas (30 días)</div><div class="mcard-val" id="prev-kpi-proximo">0</div></div>
+        <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
+        <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
+      </div>
+      <div class="row" style="margin-bottom:10px" id="prev-agregar-row">
+        <button class="btn primary ml" onclick="abrirAgregarPreventivo()">+ Agregar unidad al programa</button>
+      </div>
+      <div id="prev-body"></div>
+    </div>
+
+    <div id="mant-pane-combustible">
+      <div class="metrics c4">
+        <div class="mcard g"><div class="mcard-lbl">Autorizaciones del mes</div><div class="mcard-val" id="comb-m-total">0</div><div class="mcard-sub" id="comb-m-total-sub">—</div></div>
+        <div class="mcard b"><div class="mcard-lbl">Litros autorizados (mes)</div><div class="mcard-val" id="comb-m-litros">0</div><div class="mcard-sub">Suma del mes en curso</div></div>
+        <div class="mcard a"><div class="mcard-lbl">Pendientes de confirmar</div><div class="mcard-val" id="comb-m-pend">0</div><div class="mcard-sub">Cargas sin folio/ticket</div></div>
+        <div class="mcard"><div class="mcard-lbl">Confirmadas (mes)</div><div class="mcard-val" id="comb-m-conf">0</div><div class="mcard-sub">Con litros y ticket capturados</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph">
+          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
+          <div class="ph-title">Autorizaciones de combustible</div>
+          <input class="search-input" id="comb-search" placeholder="Buscar folio, unidad, operador…" oninput="renderCombustible()" style="width:200px">
+          <select class="form-input" id="comb-filter-estatus" onchange="renderCombustible()" style="width:150px;padding:5px 8px;font-size:11px">
+            <option value="">Todos los estatus</option>
+            <option value="pendiente">Pendientes de confirmar</option>
+            <option value="confirmada">Confirmadas</option>
+          </select>
+          <button class="ph-btn primary ml" data-cap="fleet" data-mod="combustible" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
+        </div>
+        <!-- Cabecera de tabla -->
+        <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
+          <div></div>
+          <div>Folio</div>
+          <div>Unidad / Operador</div>
+          <div>Estación</div>
+          <div>Litros aut. / conf.</div>
+          <div>Fecha / hora</div>
+          <div>Estatus</div>
+        </div>
+        <div id="comb-body"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- MANTENIMIENTO PREVENTIVO (programa de servicios por unidad: aceite/filtros/lavado y engrasado) -->
-  <div id="page-preventivo" class="page fadein" style="max-width:900px;margin:0 auto">
-    <div class="row" style="margin-bottom:14px">
-      <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Mantenimiento preventivo</div>
+  <!-- Agregar unidad al programa de mantenimiento preventivo (unidades sin fila en bg_preventivos) -->
+  <div class="overlay" id="modal-agregar-preventivo" onclick="if(event.target===this)closeModal('modal-agregar-preventivo')">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Agregar unidad al programa</div>
+        <button class="modal-close" onclick="closeModal('modal-agregar-preventivo')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-lbl">Unidad</label>
+        <select class="form-input" id="agr-prev-unidad"></select>
+        <div class="empty-sub" id="agr-prev-vacio" style="display:none;padding:8px 0">Todas las unidades activas ya tienen programa de mantenimiento preventivo cargado.</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('modal-agregar-preventivo')">Cancelar</button>
+        <button class="btn primary" onclick="confirmarAgregarPreventivo()">Continuar</button>
+      </div>
     </div>
-    <div class="metrics c4" style="margin-bottom:14px">
-      <div class="kpi-card mcard r"><div class="mcard-lbl">Atrasadas</div><div class="mcard-val" id="prev-kpi-atrasado">0</div></div>
-      <div class="kpi-card mcard a"><div class="mcard-lbl">Próximas (30 días)</div><div class="mcard-val" id="prev-kpi-proximo">0</div></div>
-      <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
-      <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
-    </div>
-    <div id="prev-body"></div>
   </div>
 
   <!-- SOLICITUDES OPERATIVAS -->
@@ -2052,7 +2169,16 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
       <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Procesos</div>
       <button class="btn primary ml" id="btn-nuevo-proceso" onclick="abrirNuevoProceso()">+ Nuevo proceso</button>
     </div>
-    <div id="procesos-list" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div id="procesos-list"></div>
+  </div>
+
+  <!-- DETALLE DE PROCESO -->
+  <div id="page-procesodetalle" class="page fadein">
+    <div class="row" style="margin-bottom:14px"><button class="btn" onclick="nav('procesos',null)">← Procesos</button></div>
+    <div class="panel" style="padding:20px;max-width:720px;margin:0 auto">
+      <div id="proceso-detalle-titulo" style="font-family:var(--head);font-size:16px;font-weight:900;color:var(--text);margin-bottom:10px">—</div>
+      <div id="proceso-detalle-body"></div>
+    </div>
   </div>
 
     <!-- KPIs Y DIRECCIÓN -->
@@ -2174,43 +2300,6 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
           <button class="ph-btn primary ml" data-cap="equipos" onclick="solNuevaEquipo()">+ Nueva solicitud</button>
         </div>
         <div id="sol-equipo-body" style="padding:14px"></div>
-      </div>
-    </div>
-
-    <!-- COMBUSTIBLES ─ módulo unificado de BioCombustibles dentro de Bio-centralis (dic 2026).
-         Chofer ve solo sus propias autorizaciones (RLS por unidad); los roles de flota
-         (monitoreo/supervisor/supervisor_regional/direccion_ceo, cap "fleet") ven y
-         gestionan todas, pueden crear nuevas autorizaciones y confirmar la carga. -->
-    <div id="page-combustible" class="page fadein">
-      <div class="metrics c4">
-        <div class="mcard g"><div class="mcard-lbl">Autorizaciones del mes</div><div class="mcard-val" id="comb-m-total">0</div><div class="mcard-sub" id="comb-m-total-sub">—</div></div>
-        <div class="mcard b"><div class="mcard-lbl">Litros autorizados (mes)</div><div class="mcard-val" id="comb-m-litros">0</div><div class="mcard-sub">Suma del mes en curso</div></div>
-        <div class="mcard a"><div class="mcard-lbl">Pendientes de confirmar</div><div class="mcard-val" id="comb-m-pend">0</div><div class="mcard-sub">Cargas sin folio/ticket</div></div>
-        <div class="mcard"><div class="mcard-lbl">Confirmadas (mes)</div><div class="mcard-val" id="comb-m-conf">0</div><div class="mcard-sub">Con litros y ticket capturados</div></div>
-      </div>
-      <div class="panel">
-        <div class="ph">
-          <svg fill="none" stroke="var(--amber)" stroke-width="1.5" viewBox="0 0 16 16" style="width:13px;height:13px"><path d="M3 14V4.5A1.5 1.5 0 014.5 3H8a1.5 1.5 0 011.5 1.5V14M3 14h6.5M3 7h5.5"/><path d="M9.5 6.3l2 1.6v4.1a1 1 0 001 1 1 1 0 001-1V8.3L12 6.8"/></svg>
-          <div class="ph-title">Autorizaciones de combustible</div>
-          <input class="search-input" id="comb-search" placeholder="Buscar folio, unidad, operador…" oninput="renderCombustible()" style="width:200px">
-          <select class="form-input" id="comb-filter-estatus" onchange="renderCombustible()" style="width:150px;padding:5px 8px;font-size:11px">
-            <option value="">Todos los estatus</option>
-            <option value="pendiente">Pendientes de confirmar</option>
-            <option value="confirmada">Confirmadas</option>
-          </select>
-          <button class="ph-btn primary ml" data-cap="fleet" data-mod="combustible" onclick="abrirNuevaAutorizacionCombustible()">+ Nueva autorización</button>
-        </div>
-        <!-- Cabecera de tabla -->
-        <div class="ftbl-row" style="grid-template-columns:70px 130px 1fr 1fr 110px 110px 90px" id="comb-head">
-          <div></div>
-          <div>Folio</div>
-          <div>Unidad / Operador</div>
-          <div>Estación</div>
-          <div>Litros aut. / conf.</div>
-          <div>Fecha / hora</div>
-          <div>Estatus</div>
-        </div>
-        <div id="comb-body"></div>
       </div>
     </div>
 
@@ -2813,6 +2902,14 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         <div><label class="form-lbl">Km hoy</label><input type="number" class="form-input" id="prev-kmhoy"></div>
         <div><label class="form-lbl">Hrs. motor</label><input type="number" class="form-input" id="prev-hrsmotor"></div>
       </div>
+      <div class="row" style="margin-top:6px;gap:8px;align-items:center">
+        <button class="btn sm" id="prev-samsara-btn" onclick="traerDeSamsara()">↻ Traer de Samsara</button>
+        <span id="prev-samsara-info" style="font-size:10.5px;color:var(--text3)"></span>
+      </div>
+      <label class="form-lbl" style="margin-top:12px">Evidencia del servicio recién hecho (factura, nota de taller, foto — hasta 6)</label>
+      <label class="btn sm" style="cursor:pointer;display:inline-flex;align-items:center;margin-top:4px">🖼 Agregar evidencia<input id="prev-evidencia-input" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="agregarEvidenciaPreventivo(this)"></label>
+      <div id="prev-evidencia-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+      <div id="prev-evidencia-previas" style="margin-top:8px"></div>
       <label class="form-lbl" style="margin-top:10px">Observaciones</label>
       <textarea class="form-input" id="prev-observaciones" rows="2"></textarea>
     </div>
@@ -4761,7 +4858,13 @@ const CAPS = {
     // Mantenimiento: solo solicitudes de mantenimiento aprobadas, informes de reparación y avance. Nada de personal, finanzas ni documentos.
     // 8-dic-2026: se agrega 'procesos' (solo lectura) — Mantenimiento como área propia
     // para selección precisa de a quién va dirigido cada proceso.
-    pages:['mantenimiento','miperfil','manual','procesos'],
+    // 12-dic-2026: se agrega 'preventivo' — Marco pide que el mecánico también pueda
+    // cargar el programa de mantenimiento preventivo (antes solo supervisores/monitoreo/
+    // dirección). Esto solo habilita la pestaña "Preventivo" dentro de Mantenimiento
+    // (paginasNav() ya la colapsa ahí); el permiso real de escritura lo da
+    // puedePreventivo()/is_preventivo_role() en SQL, no el cap 'fleet' (que sigue en
+    // false aquí a propósito — el mecánico NO gana edición de flota/choferes/documentos).
+    pages:['mantenimiento','preventivo','miperfil','manual','procesos'],
     fleet:false, personnel:'none', editPersonnel:'none', baja:false,
     sites:'none', createSite:false, permisosLegales:false, permisos:false,
     config:false, auditoria:false, kpis:false, compliance:false,
@@ -5193,17 +5296,36 @@ function esAyudanteGeneral(){
 // también respeten el permiso extra, sin tener que buscar cada botón uno por uno.
 const CAP_ALIAS_MODULO = { fleet:'flota', equipos:'equipos' };
 function can(cap){ return !!caps()[cap] || (CAP_ALIAS_MODULO[cap] && tienePermisoModulo(CAP_ALIAS_MODULO[cap],'lectura_escritura')); }
+/* 12-dic-2026: acceso al programa de Mantenimiento preventivo. Igual que can('fleet')
+   (supervisor, supervisor_regional, dirección, monitoreo), pero sumando al mecánico
+   (rol 'mantenimiento') — a pedido de Marco, para que también pueda cargar el
+   servicio recién hecho. Deliberadamente NO se le da fleet:true al mecánico en CAPS
+   (eso abriría edición de flota/choferes/documentos en todos lados); esta función
+   acota el permiso extra solo a esta pantalla, espejo de is_preventivo_role() en SQL. */
+function puedePreventivo(){ return can('fleet') || currentUser.role === 'mantenimiento'; }
 
-/* ── Permisos de módulo extra por persona (9-dic-2026, v2 — catálogo completo) ──
+/* ── Permisos de módulo extra por persona (9-dic-2026, v2; ampliado 14-dic-2026 a catálogo
+   TOTAL a pedido de Marco — "de absolutamente todo") ──
    Dirección le puede dar a CUALQUIER cuenta, sin tocarle el rol, acceso de solo lectura o de
    lectura y escritura a un módulo operativo puntual. Esto solo AGREGA — nunca le quita nada a
    nadie de lo que su rol ya ve. El RLS de cada módulo (funciones compartidas como mant_ve()/
-   mant_gestiona(), fin_puede_ver()/fin_es_captura(), is_bandeja_role(), o políticas directas)
-   hace cumplir lo mismo del lado del servidor: esto de aquí solo decide qué botones/páginas
-   se muestran. Quedan fuera a propósito (siguen solo por rol): Personal/Asistencias/Permisos
-   legales (datos de RH), Sites/Geocercas (ya tienen su propio dueño por site), Reportes/KPIs/
-   Compliance/Auditoría/Configuración (mezclan datos de personal o son de gobierno del sistema),
-   y Procesos (ya tiene su propio sistema de áreas — dirigido_a). */
+   mant_gestiona(), fin_puede_ver()/fin_es_captura(), is_bandeja_role(), tiene_permiso_modulo(),
+   o políticas directas) hace cumplir lo mismo del lado del servidor: esto de aquí solo decide
+   qué botones/páginas se muestran.
+   Quedan FUERA del catálogo (no aparecen como fila aquí) porque son de uso personal/universal
+   y no tienen sentido como "permiso extra": Dashboard, Mi perfil, Manual, Muro, Seguridad,
+   Solicitudes, Insignias, Mi asistencia.
+   Dentro de los módulos de abajo, quedan EXCLUIDAS a propósito ciertas tablas más sensibles,
+   sin importar el nivel que se dé al módulo completo (decisión explícita de Marco, 14-dic-2026):
+     • Personal → cuentas bancarias y exámenes toxicológicos de los colaboradores siguen
+       SOLO para Dirección/RH, nunca por este permiso extra.
+     • Compliance (SHE) → salud (she_salud) e investigaciones de incidentes (she_investigaciones)
+       siguen solo para quien ya las veía por rol (mismo criterio que cuentas bancarias/tóxico).
+     • Configuración → el permiso cubre ajustes generales, áreas, bodegas, horarios, respaldo,
+       analítica y bugs — pero NO la gestión de cuentas de otras personas (crear cuenta, cambiar
+       rol, desactivar, resetear contraseña/2FA): eso sigue siendo solo de Dirección/RH/Gerencia,
+       tanto en el botón como en el servidor (función admin-create-user y relacionadas), para no
+       abrir una puerta de control de cuentas sin que Marco lo decida aparte explícitamente. */
 const MODULOS_ASIGNABLES = {
   flota:         { label:'Flota (unidades)',        grupo:'Flota y unidades' },
   documentos:    { label:'Documentos de unidad',     grupo:'Flota y unidades' },
@@ -5212,9 +5334,21 @@ const MODULOS_ASIGNABLES = {
   mantenimiento: { label:'Mantenimiento',            grupo:'Operación' },
   preventivo:    { label:'Mantenimiento preventivo', grupo:'Operación' },
   casetas:       { label:'Casetas',                  grupo:'Operación' },
+  sites:         { label:'Sites (sedes)',            grupo:'Operación' },
+  geocercas:     { label:'Geocercas',                grupo:'Operación' },
+  procesos:      { label:'Procesos',                 grupo:'Operación' },
   bandeja:       { label:'Bandeja de Monitoreo',     grupo:'Monitoreo y combustible' },
   combustible:   { label:'Combustible',              grupo:'Monitoreo y combustible' },
+  personal:      { label:'Personal (expedientes)',   grupo:'Recursos humanos' },
+  asistencias:   { label:'Asistencias',              grupo:'Recursos humanos' },
+  equipoasis:    { label:'Asistencia del equipo',    grupo:'Recursos humanos' },
+  permisos:      { label:'Permisos y vigencias',     grupo:'Recursos humanos' },
+  reportes:      { label:'Reportes',                 grupo:'Análisis y cumplimiento' },
+  kpis:          { label:'KPIs y dirección',         grupo:'Análisis y cumplimiento' },
+  compliance:    { label:'Cumplimiento (SHE)',       grupo:'Análisis y cumplimiento' },
   finanzas:      { label:'Control de gastos',        grupo:'Administración' },
+  auditoria:     { label:'Auditoría (bitácora)',     grupo:'Administración' },
+  configuracion: { label:'Configuración general',    grupo:'Administración' },
 };
 function aplicarPermisosModuloExtra(caps){
   const extra = Object.keys(DB.permisosModulo || {});
@@ -5230,6 +5364,45 @@ function tienePermisoModulo(modulo, nivelMin){
   return true; // pidieron 'lectura': cualquier nivel asignado ya la cubre
 }
 
+/* ── Páginas "de navegación" (12-dic-2026) ──
+   Combustibles y Mantenimiento preventivo dejaron de ser accesos independientes:
+   ahora viven como pestañas dentro de Mantenimiento (pedido de Marco — "deben existir
+   dentro de mantenimiento, no en módulos separados"). Esta función es la ÚNICA fuente
+   para construir sidebar/tabbar/chips/"Más": toma caps().pages (que sigue intacto, con
+   el mismo rol + permisos de módulo extra v2 de siempre) y colapsa 'combustible' y
+   'preventivo' en 'mantenimiento'. Nada que dependa de caps().pages directamente para
+   otra cosa (gates de botones, badges, RLS) se toca. */
+const MANT_SUBPAGINAS = ['combustible', 'preventivo'];
+/* Hub "Operación" (14-dic-2026): Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+   Monitoreo, Sites y Geocercas dejan de tener entrada propia en sidebar/tabbar/chips
+   y se agrupan en una sola página "operacion" con su propio mini-dashboard y tarjetas
+   (pedido de Marco — "unificación de Operación"). Mismo patrón que MANT_SUBPAGINAS
+   de arriba: paginasNav() sigue siendo la ÚNICA fuente para sidebar/tabbar/"Más";
+   caps().pages no se toca, así que gates de botones, badges y RLS de cada módulo
+   suelto siguen funcionando exactamente igual que antes. */
+const OPERACION_SUBPAGINAS = ['flota', 'rutas', 'mantenimiento', 'casetas', 'bandeja', 'sites', 'geocercas'];
+function paginasNav(){
+  const p = caps().pages;
+  const tieneSub = MANT_SUBPAGINAS.some(s => p.includes(s));
+  const base = p.filter(x => !MANT_SUBPAGINAS.includes(x));
+  if (tieneSub && !base.includes('mantenimiento')){
+    const idx = p.findIndex(x => MANT_SUBPAGINAS.includes(x));
+    base.splice(Math.min(idx, base.length), 0, 'mantenimiento');
+  }
+  // Choferes conservan acceso directo de 1 toque a Mi unidad/Mi ruta/Mantenimiento
+  // (pedido explícito de Marco, 14-dic-2026): para ellos NO se colapsa en "Operación".
+  // Los .sb-item de esos módulos siguen en el HTML del sidebar precisamente para esto;
+  // applyRoleVisibility() los muestra solo cuando paginasNav() los incluye por nombre.
+  if (currentUser && currentUser.role === 'chofer') return base;
+  const tieneOp = OPERACION_SUBPAGINAS.some(s => base.includes(s));
+  const sinOp = base.filter(x => !OPERACION_SUBPAGINAS.includes(x));
+  if (tieneOp && !sinOp.includes('operacion')){
+    const idx = base.findIndex(x => OPERACION_SUBPAGINAS.includes(x));
+    sinOp.splice(Math.min(idx, sinOp.length), 0, 'operacion');
+  }
+  return sinOp;
+}
+
 // Mapa legacy: traduce los viejos data-min-role del HTML v6 al nuevo modelo
 function canDo(minRole){
   switch(minRole){
@@ -5243,38 +5416,43 @@ function canDo(minRole){
 }
 
 // ─── Scoping de Sites ───
+// 14-dic-2026: se agregó el permiso extra 'sites' (catálogo completo) — igual que en el resto
+// de los módulos, es un permiso GLOBAL (todas las sedes), no por sede puntual; el RLS de la
+// tabla sites hace cumplir lo mismo del lado del servidor (tiene_permiso_modulo('sites', ...)).
 function puedeVerSite(site){
   const s = caps().sites;
   if (s === 'all' || s === 'all_view') return true;
   if (s === 'own') return site.ownerId === currentUser.userId || esGerenteDeSede(site.id);
-  return false;
+  return tienePermisoModulo('sites','lectura');
 }
 function esGerenteDeSede(siteId){ return (DB.siteGerentes||[]).some(g => g.site_id === siteId && g.user_id === currentUser.userId); }
 function puedeEditarSite(site){
   const s = caps().sites;
   if (s === 'all') return true;
   if (s === 'own') return site.owner === currentUser.name;
-  return false; // all_view (RH) no edita ajustes del site
+  return tienePermisoModulo('sites','lectura_escritura'); // all_view (RH) no edita ajustes del site
 }
 function sitesVisibles(){ return DB.sites.filter(puedeVerSite); }
 function esMiSite(siteId){ const s = DB.sites.find(s=>s.id===siteId); return !!(s && (s.ownerId===currentUser.userId || esGerenteDeSede(siteId))); }
 
 // ─── Scoping de personal ───
+// 14-dic-2026: permiso extra 'personal' (catálogo completo) — global (todos los expedientes),
+// igual que el resto de módulos. OJO: NO cubre datos_bancarios ni examenes_toxicologicos —
+// esas dos tablas quedan solo para Dirección/RH sin importar este permiso (decisión de Marco).
 function puedeVerColab(c){
   const p = caps().personnel;
   if (p === 'all') return true;
-  if (p === 'self') return false;
-  if (p === 'own_sites') return esMiSite(c.siteId);
-  return false;
+  if (p === 'own_sites') return esMiSite(c.siteId) || tienePermisoModulo('personal','lectura');
+  return tienePermisoModulo('personal','lectura');
 }
 function puedeEditarColab(c){
   const p = caps().editPersonnel;
   if (p === 'all') return true;
-  if (p === 'own_sites') return esMiSite(c.siteId);
-  return false;
+  if (p === 'own_sites') return esMiSite(c.siteId) || tienePermisoModulo('personal','lectura_escritura');
+  return tienePermisoModulo('personal','lectura_escritura');
 }
 function colaboradoresVisibles(){
-  if (caps().personnel === 'all') return DB.colaboradores;
+  if (caps().personnel === 'all' || tienePermisoModulo('personal','lectura')) return DB.colaboradores;
   if (caps().personnel === 'own_sites'){
     const ids = sitesVisibles().map(s=>s.id);
     return DB.colaboradores.filter(c=>ids.includes(c.siteId));
@@ -5285,6 +5463,7 @@ function colaboradoresVisibles(){
 function applyRoleVisibility(){
   document.querySelectorAll('.btn-sol-baja').forEach(el => { el.style.display = (currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional') ? '' : 'none'; });
   const allowed = caps().pages;
+  const navAllowed = paginasNav(); // sidebar/mobile: combustible+preventivo colapsados en mantenimiento
   document.querySelectorAll('[data-min-role]').forEach(el => {
     el.classList.toggle('hidden-by-role', !canDo(el.getAttribute('data-min-role')));
   });
@@ -5295,7 +5474,7 @@ function applyRoleVisibility(){
   });
   document.querySelectorAll('.sb-item').forEach(it => {
     const page = it.getAttribute('data-page');
-    if (page) it.classList.toggle('hidden-by-role', !allowed.includes(page));
+    if (page) it.classList.toggle('hidden-by-role', !navAllowed.includes(page));
   });
   // Ocultar secciones del sidebar cuyos items quedaron todos ocultos
   // Bio-Muro es la pantalla inicial de todos los perfiles excepto RH y Dirección: va primero en el menú
@@ -7835,7 +8014,7 @@ function mbIcon(page){ return MB_ICONS[page] || MB_ICON_DEFAULT; }
 function renderMobileTabbar(){
   const bar = document.getElementById('mb-tabbar'), sheetList = document.getElementById('mb-sheet-list');
   if (!bar || !sheetList || !currentUser || !currentUser.role) return;
-  const pages = (caps().pages || []).filter(p => PAGE_TITLES[p]); // ignora páginas sin título conocido
+  const pages = (paginasNav() || []).filter(p => PAGE_TITLES[p]); // ignora páginas sin título conocido
   const primarias = pages.slice(0, 4), resto = pages.slice(4);
   bar.innerHTML = primarias.map(p => `
     <button class="mb-tab" data-page="${p}" onclick="nav('${p}',null)">
@@ -7951,7 +8130,7 @@ function renderAvisosCarouselHtml(avisos){
 async function renderMobileHomeHeader(){
   const box = document.getElementById('mb-home-header');
   if (!box || !currentUser || !currentUser.role) return;
-  const pages = (caps().pages || []).filter(p => PAGE_TITLES[p]);
+  const pages = (paginasNav() || []).filter(p => PAGE_TITLES[p]);
   const chips = pages.slice(4, 10); // los 4 primeros ya están en la tabbar; estos son el siguiente nivel
 
   let scoreHtml = null;
@@ -8015,7 +8194,7 @@ function expandirSubgrupoDe(page){
 // Mapa de títulos de página, usado por nav() para el topbar y por el shell
 // móvil (tabbar inferior + hoja "Más") para mostrar etiquetas consistentes
 // sin duplicar esta lista en dos sitios.
-const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos' };
+const PAGE_TITLES = { ajustes:'Ajustes', dashboard:'Dashboard', sites:'Sedes', sitedetail:'Sede', geocercas:'Geocercas', personal:'Personal', expediente:'Expediente', flota:'Flota', unidad:'Expediente de unidad', documentos:'Documentos', asistencias:'Asistencias', permisos:'Permisos y vigencias', kpis:'KPIs y dirección', compliance:'Cumplimiento', reportes:'Reportes', auditoria:'Auditoría', configuracion:'Configuración', equipos:'Equipos Móviles (CEL)', miasistencia:'Mi asistencia', equipoasis:'Asistencia del equipo', finanzas:'Control de gastos', muro:'Bio-Muro', rutas:'Rutas', miperfil:'Mi perfil', seguridad:'Seguridad', mantenimiento:'Mantenimiento', solicitudes:'Solicitudes', insignias:'Insignias y score', manual:'Manual de usuario', combustible:'Combustibles', bandeja:'Bandeja de Monitoreo', preventivo:'Mantenimiento preventivo', casetas:'Casetas', procesos:'Procesos', procesodetalle:'Proceso', operacion:'Operación' };
 
 // Iconos (paths SVG, mismo trazo que el sidebar) para las páginas que más
 // aparecen en las primeras posiciones de CAPS[rol].pages — se usan tanto en
@@ -8052,7 +8231,8 @@ const MB_ICONS = {
   insignias:'<path d="M8 1.5l1.8 3.7 4.1.6-3 2.9.7 4.1L8 10.9l-3.6 1.9.7-4.1-3-2.9 4.1-.6z"/>',
   bandeja:'<path d="M2 4h12v8H2z"/><path d="M2 4l6 5 6-5"/>',
   casetas:'<rect x="3" y="2" width="10" height="12" rx="1"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/>',
-  permisos:'<path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/>'
+  permisos:'<path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/>',
+  operacion:'<rect x="1.8" y="1.8" width="5" height="5" rx="1.1"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.1"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.1"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.1"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/>'
 };
 const MB_ICON_DEFAULT = '<circle cx="8" cy="8" r="6"/>';
 
@@ -8061,10 +8241,21 @@ function nav(page, el){
   cerrarMenuMovil();
   marcarInicioModulo(page);
   // Guardia de seguridad por rol (las sub-vistas heredan acceso de su página padre)
-  const subvistas = ['expediente','unidad','sitedetail','ajustes'];
-  if (!subvistas.includes(page) && !caps().pages.includes(page)){
+  // 14-dic-2026 — BUG reportado por Marco (ni él, Dirección/CEO, podía navegar):
+  // paginasNav() AGRUPA páginas para el sidebar/tabbar (p.ej. flota/rutas/mantenimiento/
+  // bandeja/casetas/sites/geocercas colapsan en 'operacion'; combustible/preventivo en
+  // 'mantenimiento'), pero varios botones de la app (tarjetas del Dashboard, "Ver todo"
+  // de Flota, "← Regresar"/"← Sedes", el hallazgo del calendario, las pestañas de
+  // Mantenimiento) siguen llamando nav('flota'), nav('sites'), nav('mantenimiento'), etc.
+  // con el nombre individual de la página — como paginasNav() ya no los incluye por
+  // nombre para quien no sea chofer, el guard los rechazaba con "Tu rol no tiene acceso"
+  // y regresaba al dashboard, incluso para Dirección. Fix: la guardia ahora también
+  // acepta cualquier página presente en caps().pages (el permiso real, sin agrupar;
+  // nunca se tocó al crear los hubs), que es lo que de verdad decide el acceso.
+  const subvistas = ['expediente','unidad','sitedetail','ajustes','procesodetalle'];
+  if (!subvistas.includes(page) && !paginasNav().includes(page) && !caps().pages.includes(page)){
     toast('Tu rol no tiene acceso a esa sección','error');
-    page = caps().pages[0] || 'dashboard'; el = null;
+    page = paginasNav()[0] || 'dashboard'; el = null;
   }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.sb-item').forEach(i => i.classList.remove('active'));
@@ -8079,7 +8270,7 @@ function nav(page, el){
     }
     window._movPagPrev = page;
   }
-  const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page;
+  const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page==='procesodetalle' ? 'procesos' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
   const titles = PAGE_TITLES;
@@ -8098,8 +8289,9 @@ function nav(page, el){
   // activa es la de inicio del rol — ver renderMobileHomeHeader().
   const mbHome = document.getElementById('mb-home-header');
   if (mbHome) mbHome.classList.toggle('mb-home-active', page === paginaInicio());
+  if (page === 'operacion') renderOperacion();
   if (page === 'sites') renderSites();
-  if (page === 'geocercas') renderGeocercas();
+  if (page === 'geocercas'){ renderGeocercas(); renderGeoClientesPanel(); }
   if (page === 'asistencias') renderAsistencias();
   if (page === 'documentos') renderDocumentos();
   if (page === 'personal') { poblarFiltroSitePersonal(); renderColab(); }
@@ -8108,6 +8300,7 @@ function nav(page, el){
   if (page === 'dashboard') renderDashboard();
   if (page === 'kpis') renderKPIs();
   if (page === 'procesos') renderProcesos();
+  if (page === 'procesodetalle') renderProcesoDetalle();
   if (page === 'muro'){ renderMuro(); pintarContactos(); }
   if (page === 'finanzas') renderFinanzas();
   if (page === 'miasistencia') renderMiAsistencia();
@@ -8116,7 +8309,7 @@ function nav(page, el){
   if (page === 'manual') renderManual();
   if (page === 'ajustes') renderAjustes();
   if (page === 'seguridad'){ renderSeg(); renderRojosMuro(); }
-  if (page === 'mantenimiento'){ MANT.sel = null; renderMantenimiento(); }
+  if (page === 'mantenimiento'){ MANT.sel = null; renderMantenimientoTabs(); }
   if (page === 'solicitudes') renderSolicitudes();
   if (page === 'insignias') renderInsignias();
   if (page === 'equipoasis') renderEquipoAsistencia();
@@ -8124,9 +8317,7 @@ function nav(page, el){
   if (page === 'auditoria'){ renderAuditoria(); renderInformeMonitoreo(); }
   if (page === 'configuracion') renderConfig();
   if (page === 'equipos') renderEquipos();
-  if (page === 'combustible') renderCombustible();
   if (page === 'bandeja') renderBandeja();
-  if (page === 'preventivo') renderPreventivo();
   if (page === 'casetas') renderCasetas();
   closeDot3All();
 }
@@ -9469,6 +9660,50 @@ function renderBodegasConfig(){
   }).join('');
 }
 
+/* ── Toggle de vista filas/tarjetas, reutilizable por cualquier módulo con listado ──
+   Genera dos botones (filas/tarjetas); el módulo que lo usa debe exponer una función
+   "<modulo>CambiarVista(v)" (ej. flotaCambiarVista, colabCambiarVista). */
+function vistaToggleHtml(modulo, actual){
+  const b = (v, path, titulo) => `<button class="btn sm ${actual===v?'primary':''}" title="${titulo}" onclick="${modulo}CambiarVista('${v}')"><svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16">${path}</svg></button>`;
+  return `<div style="display:flex;gap:4px">${
+    b('filas','<rect x="2" y="3" width="12" height="2.3" rx="1"/><rect x="2" y="6.8" width="12" height="2.3" rx="1"/><rect x="2" y="10.6" width="12" height="2.3" rx="1"/>','Ver en filas')
+  }${
+    b('tarjetas','<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>','Ver en tarjetas')
+  }</div>`;
+}
+let COLAB_VISTA = 'filas';
+function colabCambiarVista(v){ COLAB_VISTA = v; renderColab(); }
+/* Busca, en el directorio de avatares ya cargado (AV.dir), si el colaborador "colabId"
+   tiene una cuenta de usuario vinculada (profiles.colaborador_id) — si la tiene, devuelve
+   su userId para que avatarHtml() muestre su foto real; si no, devuelve null (iniciales). */
+function colabUserId(colabId){
+  const e = Object.values(AV.dir || {}).find(u => String(u.colaborador_id) === String(colabId));
+  return e ? e.id : null;
+}
+function renderColabCards(list){
+  const cont = document.getElementById('colab-cards');
+  if (!cont) return;
+  if (!list.length){
+    cont.innerHTML = '<div class="empty" style="padding:36px"><div class="empty-title" style="font-size:12px">Sin colaboradores</div><div class="empty-sub">Da de alta el primer colaborador.</div></div>';
+    return;
+  }
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${list.map(c => {
+    const docsOk = getColabDocStatus(c);
+    const u = c.unidadId ? DB.unidades.find(x=>x.id===c.unidadId) : null;
+    const site = c.siteId ? DB.sites.find(s=>s.id===c.siteId) : null;
+    const uid = colabUserId(c.id);
+    return `<div class="panel" onclick="abrirExpedienteColab('${c.id}')" style="padding:14px;margin:0;cursor:pointer;${c.estatus==='baja'?'opacity:.55':''}">
+      <div style="display:flex;align-items:center;gap:8px">${avatarHtml(uid, c.nombre, 40)}
+        <div style="min-width:0;flex:1">
+          <div style="font-family:var(--head);font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nombre)}</div>
+          <div style="font-size:10px;color:var(--text3)">${esc(c.puesto)}</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px">${site?esc(site.nombre):'Sin sede'}${u?' · '+esc(u.bak):''}</div>
+      <div style="display:flex;gap:4px;margin-top:8px"><span class="tag ${docsOk.color}">${docsOk.label}</span><span class="tag ${c.estatus==='activo'?'g':'r'}">${c.estatus}</span></div>
+    </div>`;
+  }).join('')}</div>`;
+}
 function renderColab(){
   const fp = (document.getElementById('filter-puesto')||{}).value || '';
   const fe = (document.getElementById('filter-estatus')||{}).value || '';
@@ -9483,6 +9718,13 @@ function renderColab(){
     if (fq && !norm(c.nombre).includes(fq)) return false;
     return true;
   });
+  const tog = document.getElementById('colab-vista-toggle'); if (tog) tog.innerHTML = vistaToggleHtml('colab', COLAB_VISTA);
+  const tablaPanel = document.getElementById('colab-tabla-panel');
+  const cardsPanel = document.getElementById('colab-cards');
+  const enTarjetas = COLAB_VISTA === 'tarjetas';
+  if (tablaPanel) tablaPanel.style.display = enTarjetas ? 'none' : '';
+  if (cardsPanel) cardsPanel.style.display = enTarjetas ? '' : 'none';
+  if (enTarjetas){ renderColabCards(list); applyRoleVisibility(); return; }
   const body = document.getElementById('colab-body');
   if (!body) return;
   if (list.length === 0) {
@@ -10109,10 +10351,18 @@ async function guardarUnidad(){
     await audit('edit', `Edición de unidad <strong>${esc(bak)}</strong>`, 'b');
     editingUnidadId = null;
   } else {
-    const { error } = await sb.from('unidades').insert(payload);
+    const { data: nueva, error } = await sb.from('unidades').insert(payload).select('id').single();
     if (error){ toast(error.message,'error'); return; }
     await audit('alta', `Alta de unidad <strong>${esc(bak)}</strong> (${esc(jurisdiccion)})`, 'g');
     await registrarEvento('alta_unidad', 'flota');
+    // 12-dic-2026: toda unidad nueva entra también al programa de mantenimiento preventivo
+    // (con sus datos en blanco, cae en "Sin datos / revisar") — antes nadie la insertaba ahí,
+    // así que una unidad nueva simplemente nunca aparecía en esa pantalla hasta cargarla a mano
+    // desde otra parte, y no había desde dónde hacerlo. Si falla, no bloquea el alta de la unidad.
+    if (nueva?.id){
+      const { error: errPrev } = await sb.from('bg_preventivos').insert({ unidad_id: nueva.id });
+      if (errPrev) console.warn('No se pudo crear el programa de mantenimiento preventivo de la nueva unidad:', errPrev.message);
+    }
   }
 
   // PENDIENTE (siguiente bloque): subir póliza/verificación/tarjeta de
@@ -10129,6 +10379,25 @@ async function guardarUnidad(){
   toast(eraEdicion?'Unidad actualizada':'Unidad registrada','success');
 }
 
+let FLOTA_VISTA = 'filas';
+function flotaCambiarVista(v){ FLOTA_VISTA = v; renderFlota(); }
+function renderFlotaCards(list){
+  const cont = document.getElementById('flota-cards');
+  if (!cont) return;
+  if (!list.length){
+    cont.innerHTML = '<div class="empty" style="padding:36px"><div class="empty-title" style="font-size:12px">Sin unidades registradas</div><div class="empty-sub">Usa "Alta unidad" para agregar la primera unidad.</div></div>';
+    return;
+  }
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${list.map(u => {
+    const chofer = DB.colaboradores.find(c=>c.unidadId===u.id && c.estatus==='activo');
+    const color = u.estatus==='activo' ? 'var(--green)' : u.estatus==='taller' ? 'var(--amber)' : 'var(--red)';
+    return `<div class="panel" onclick="abrirExpedienteUnidad('${u.id}')" style="padding:14px;margin:0;cursor:pointer;border-left:4px solid ${color}">
+      <div style="display:flex;align-items:center;gap:8px"><div style="font-family:var(--head);font-weight:900;font-size:14px">${esc(u.bak)}</div><span class="tag ${u.estatus==='activo'?'g':u.estatus==='taller'?'a':'r'}" style="margin-left:auto">${esc(u.estatus)}</span></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">${esc(u.marca||'')} ${esc(u.modelo||'')} · ${esc(u.tipo||'—')}</div>
+      <div style="font-size:11.5px;color:var(--text2);margin-top:8px">${chofer?esc(chofer.nombre.split(' ').slice(0,2).join(' ')):'Sin chofer'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
 function renderFlota(){
   const q = (document.getElementById('search-unidad')||{}).value||'';
   const fe = (document.getElementById('filter-estatus-flota')||{}).value||'';
@@ -10145,8 +10414,15 @@ function renderFlota(){
   const esOp = currentUser.role === 'chofer';
   const tb = document.getElementById('flota-toolbar'); if (tb) tb.style.display = esOp ? 'none' : '';
   document.getElementById('page-flota')?.classList.toggle('ftbl-op', esOp);
-  const ley = document.getElementById('flota-leyenda'); if (ley) ley.style.display = esOp ? 'none' : '';
   if (esOp && DB.asig === undefined){ DB.asig = null; cargarAsignaciones().then(() => renderFlota()); }
+  const tog = document.getElementById('flota-vista-toggle'); if (tog) tog.innerHTML = esOp ? '' : vistaToggleHtml('flota', FLOTA_VISTA);
+  const tablaPanel = document.getElementById('flota-tabla-panel');
+  const cardsPanel = document.getElementById('flota-cards');
+  const enTarjetas = FLOTA_VISTA === 'tarjetas' && !esOp;
+  const ley = document.getElementById('flota-leyenda'); if (ley) ley.style.display = (esOp || enTarjetas) ? 'none' : '';
+  if (tablaPanel) tablaPanel.style.display = enTarjetas ? 'none' : '';
+  if (cardsPanel) cardsPanel.style.display = enTarjetas ? '' : 'none';
+  if (enTarjetas){ renderFlotaCards(list); applyRoleVisibility(); return; }
   const body = document.getElementById('flota-body');
   if (!body) return;
   if (list.length===0){
@@ -11573,7 +11849,15 @@ function fmt2(d){
 
 function abrirAsistencia(colabId, diaStr){
   // Solo Dirección aprueba o modifica asistencias. RH únicamente justifica faltas (y agrega su nota).
-  const esDir = currentUser.role === 'direccion_ceo', soloRH = currentUser.role === 'rh';
+  // 14-dic-2026 — BUG reportado por Marco: a Edgar Hernán (rol 'supervisor') se le dio el
+  // permiso de módulo extra 'asistencias' en lectura_escritura desde Permisos y vigencias
+  // → Editar cuenta, y la base de datos (RLS: políticas asistencias_dir_insert/update)
+  // YA lo dejaba guardar — pero este gate de UI solo miraba currentUser.role==='direccion_ceo'
+  // y nunca consultaba tienePermisoModulo(), así que el modal se cerraba con "Solo Dirección
+  // puede modificar asistencias" antes de siquiera intentar guardar. Fix: esDir ahora también
+  // es true si tiene ese permiso extra, igual que ya hace el servidor.
+  const esDir = currentUser.role === 'direccion_ceo' || tienePermisoModulo('asistencias','lectura_escritura');
+  const soloRH = !esDir && currentUser.role === 'rh';
   const regPrev = DB.asistencias[`${diaStr}-${colabId}`];
   if (!esDir){
     if (!soloRH){ toast('Solo Dirección puede modificar asistencias','error'); return; }
@@ -11657,8 +11941,18 @@ async function guardarAsistencia(){
     closeModal('modal-asistencia'); renderAsistencias(); toast('Falta justificada','success');
     return;
   }
-  if (currentUser.role !== 'direccion_ceo'){ toast('Solo Dirección puede modificar asistencias','error'); return; }
+  // Mismo fix que abrirAsistencia(): un permiso de módulo extra 'asistencias' en
+  // lectura_escritura ya habilita insertar/actualizar en el servidor (políticas
+  // asistencias_dir_insert/update) — este gate ahora lo refleja en vez de exigir
+  // siempre el rol 'direccion_ceo' literal.
+  const puedeEditarAsis = currentUser.role === 'direccion_ceo' || tienePermisoModulo('asistencias','lectura_escritura');
+  if (!puedeEditarAsis){ toast('Solo Dirección puede modificar asistencias','error'); return; }
   if (asisTipo === ''){
+    // Borrar el registro SÍ sigue siendo exclusivo de Dirección: la política
+    // asistencias_dir_delete solo revisa is_direccion(), a propósito no se tocó al
+    // dar los permisos de módulo extra (acción irreversible, más sensible que
+    // insertar/editar). Un permiso de módulo extra no desbloquea esto.
+    if (currentUser.role !== 'direccion_ceo'){ toast('Solo Dirección puede eliminar un registro de asistencia','error'); return; }
     const { error } = await sb.from('asistencias').delete()
       .eq('fecha', asisCurrent.dia).eq('colaborador_id', asisCurrent.colabId);
     if (error){ toast(error.message,'error'); return; }
@@ -12017,7 +12311,7 @@ function calPreventivosDia(d){
     arr.map(p => {
       const dias = prevDias(p.siguiente);
       const est = dias < 0 ? `<span class="tag r">Atrasado ${Math.abs(dias)}d</span>` : dias <= 7 ? '<span class="tag a">Próximo</span>' : '<span class="tag b">Programado</span>';
-      return `<div class="doc-row"${puedeIr?` style="cursor:pointer" onclick="closeModal('modal-dia-calendario');nav('preventivo',null)"`:''}><div style="flex:1"><div class="doc-name">${esc(_calUniMap[p.unidad_id] || 'Unidad')}</div></div>${est}</div>`;
+      return `<div class="doc-row"${puedeIr?` style="cursor:pointer" onclick="closeModal('modal-dia-calendario');irMantTab('preventivo')"`:''}><div style="flex:1"><div class="doc-name">${esc(_calUniMap[p.unidad_id] || 'Unidad')}</div></div>${est}</div>`;
     }).join('') + '</div>';
 }
 function calLavadosDia(d){
@@ -12026,7 +12320,7 @@ function calLavadosDia(d){
   const est = l => l.estado === 'completado' ? (l.revision_estado === 'por_revisar' ? '<span class="tag a">Por revisar</span>' : '<span class="tag g">Con check</span>') : l.estado === 'incumplido' ? '<span class="tag r">Incumplido</span>' : '<span class="tag b">Pendiente</span>';
   return `<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><div style="font-family:var(--head);font-weight:800;font-size:12px;margin-bottom:6px">Lavados programados</div>` +
     arr.map(l => `<div class="doc-row"><div style="flex:1"><div class="doc-name">${l.tolva_id ? 'Tolva ' + esc(l.tolva_numero || '') : esc(_calUniMap[l.unidad_id] || 'Unidad')}</div><div class="doc-meta">${esc(l.chofer_nombre || '—')}</div></div>${est(l)}</div>`).join('') +
-    (puedeIr && arr.some(l => l.revision_estado === 'por_revisar') ? `<button class="btn sm primary" style="margin-top:8px" onclick="closeModal('modal-dia-calendario');nav('mantenimiento',null)">Ir a dar check</button>` : '') + '</div>';
+    (puedeIr && arr.some(l => l.revision_estado === 'por_revisar') ? `<button class="btn sm primary" style="margin-top:8px" onclick="closeModal('modal-dia-calendario');irMantTab('general')">Ir a dar check</button>` : '') + '</div>';
 }
 
 /* ── Notas de calendario — Dirección, RH y Administración agregan ──
@@ -12350,7 +12644,10 @@ async function guardarProceso(){
   }
   tempProcesoFile = null;
   closeModal('modal-proceso');
-  renderProcesos();
+  // Si se editó desde la página de detalle (renderProcesoDetalle), refresca esa misma
+  // vista en vez de la lista — de lo contrario el detalle se queda con el texto viejo.
+  if (document.getElementById('page-procesodetalle')?.classList.contains('active')) renderProcesoDetalle();
+  else renderProcesos();
 }
 
 function eliminarProceso(id, titulo){
@@ -12359,7 +12656,8 @@ function eliminarProceso(id, titulo){
     if (error){ toast(error.message,'error'); return; }
     await audit('config', `Proceso <strong>${esc(titulo)}</strong> eliminado`, 'r');
     toast('Proceso eliminado','info');
-    renderProcesos();
+    // El proceso ya no existe: si estábamos en su página de detalle, regresa a la lista.
+    nav('procesos', null);
   });
 }
 
@@ -12383,25 +12681,37 @@ async function renderProcesos(){
     cont.innerHTML = '<div class="empty" style="padding:30px"><div class="empty-sub">Sin procesos registrados aún. Usa "+ Nuevo proceso" para crear el primero.</div></div>';
     return;
   }
+  // Tarjeta condensada: solo título + área/audiencia ("a qué corresponde"). El contenido
+  // completo, el PDF y las acciones de editar/eliminar viven ahora en la página de detalle
+  // (renderProcesoDetalle) — se abre al hacer click en la tarjeta (ver abrirProceso()).
+  cont.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">${data.map(p => `
+    <div class="panel" onclick="abrirProceso('${p.id}')" style="padding:14px;margin:0;cursor:pointer">
+      <span class="tag b">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span>
+      <div style="font-family:var(--head);font-weight:800;font-size:13px;margin-top:6px">${esc(p.titulo)}</div>
+      ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-top:6px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
+    </div>`).join('')}</div>`;
+}
+
+let PROCESO_SEL = null;
+function abrirProceso(id){ PROCESO_SEL = id; nav('procesodetalle', null); }
+async function renderProcesoDetalle(){
+  const titEl = document.getElementById('proceso-detalle-titulo');
+  const cont = document.getElementById('proceso-detalle-body');
+  const { data: p, error } = await sb.from('procesos').select('*').eq('id', PROCESO_SEL).single();
+  if (error || !p){ toast('Proceso no encontrado','error'); return nav('procesos', null); }
   const esRhODireccion = currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
-  cont.innerHTML = data.map(p => {
-    const puedeEditar = esRhODireccion || p.creado_por === currentUser.userId;
-    return `<div class="panel" style="padding:14px">
-      <div style="display:flex;align-items:flex-start;gap:10px">
-        <span class="tag b" style="flex-shrink:0">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span>
-        <div style="flex:1;min-width:0">
-          <div style="font-family:var(--head);font-weight:800;font-size:13px">${esc(p.titulo)}</div>
-          <div style="font-size:10px;color:var(--text3);margin:2px 0 6px">Por ${esc(p.creado_por_nombre||'—')} · ${new Date(p.created_at).toLocaleDateString('es-MX')}</div>
-          ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-bottom:6px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
-          ${p.contenido ? `<div style="font-size:12px;color:var(--text2);white-space:pre-wrap">${esc(p.contenido)}</div>` : ''}
-        </div>
-        <div style="flex-shrink:0;display:flex;gap:4px">
-          ${p.storage_path ? `<button class="btn sm" onclick="verProcesoArchivo('${p.storage_path}')">Ver PDF</button>` : ''}
-          ${puedeEditar ? `<button class="btn sm" onclick="editarProceso('${p.id}')">Editar</button><button class="btn sm danger" onclick="eliminarProceso('${p.id}','${esc(p.titulo)}')">🗑</button>` : ''}
-        </div>
-      </div>
+  const puedeEditar = esRhODireccion || p.creado_por === currentUser.userId;
+  if (titEl) titEl.textContent = p.titulo;
+  document.getElementById('tb-title').textContent = p.titulo;
+  cont.innerHTML = `
+    <div style="margin-bottom:8px"><span class="tag b">${esc(AREA_PROCESO_LABEL[p.area]||p.area)}</span></div>
+    <div style="font-size:10px;color:var(--text3);margin-bottom:10px">Por ${esc(p.creado_por_nombre||'—')} · ${new Date(p.created_at).toLocaleDateString('es-MX')}</div>
+    ${p.dirigido_a && p.dirigido_a.length ? `<div style="margin-bottom:12px">${p.dirigido_a.map(a=>`<span class="tag" style="font-size:9.5px;margin-right:4px">+ ${esc(AREA_PROCESO_LABEL[a]||a)}</span>`).join('')}</div>` : ''}
+    ${p.contenido ? `<div style="font-size:13px;color:var(--text2);white-space:pre-wrap;line-height:1.6">${esc(p.contenido)}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:18px">
+      ${p.storage_path ? `<button class="btn" onclick="verProcesoArchivo('${p.storage_path}')">Ver PDF</button>` : ''}
+      ${puedeEditar ? `<button class="btn" onclick="editarProceso('${p.id}')">Editar</button><button class="btn danger" onclick="eliminarProceso('${p.id}','${esc(p.titulo)}')">🗑 Eliminar</button>` : ''}
     </div>`;
-  }).join('');
 }
 
 /* ── Muro de publicaciones — solo RH/Dirección publican, todos ven ── */
@@ -14565,7 +14875,8 @@ async function renderPreventivo(){
   set('prev-kpi-aldia', grupos.aldia.length);
   set('prev-kpi-revisar', grupos.revisar.length);
 
-  const puedeEditar = can('fleet');
+  const puedeEditar = puedePreventivo();
+  const agregarRow = document.getElementById('prev-agregar-row'); if (agregarRow) agregarRow.style.display = puedeEditar ? '' : 'none';
   const SECCIONES = [
     ['atrasado', 'Atrasadas', 'r'],
     ['proximo', 'Próximas (30 días)', 'a'],
@@ -14613,10 +14924,73 @@ async function abrirHistorialPreventivo(unidadId){
   mantBitacoraAbrir(unidadId);
 }
 
+// ── Evidencia del servicio (12-dic-2026) — mismo patrón que agregarImagenesPub()
+// (Bio-Muro): se redimensiona y se guarda en memoria como blob+preview; la subida
+// real al bucket 'mant' ocurre hasta guardarPreventivo(). Máximo 6 por carga.
+let _prevEvid = [];
+async function agregarEvidenciaPreventivo(input){
+  const files = [...input.files]; input.value = '';
+  for (const f of files){
+    if (_prevEvid.length >= 6){ toast('Máximo 6 imágenes de evidencia','info'); break; }
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)){ toast('Solo imágenes JPG, PNG o WebP','error'); continue; }
+    try { const blob = await redimensionarImagen(f, 1600, 0.85, false); _prevEvid.push({ blob, url: URL.createObjectURL(blob) }); }
+    catch(e){ toast('No se pudo leer la imagen','error'); }
+  }
+  renderEvidenciaPreventivoPreview();
+}
+function quitarEvidenciaPreventivo(i){ URL.revokeObjectURL(_prevEvid[i].url); _prevEvid.splice(i, 1); renderEvidenciaPreventivoPreview(); }
+function renderEvidenciaPreventivoPreview(){
+  const c = document.getElementById('prev-evidencia-prev'); if (!c) return;
+  c.innerHTML = _prevEvid.map((m, i) => `<div style="position:relative;width:72px;height:72px"><img src="${m.url}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px"><span onclick="quitarEvidenciaPreventivo(${i})" title="Quitar" style="position:absolute;top:3px;right:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:10px">✕</span></div>`).join('');
+}
+// Evidencia de la última carga ya guardada (bg_preventivo_historial), de solo lectura —
+// para que quien abre el modal vea con qué se comprobó el servicio anterior.
+async function mostrarEvidenciaPreventivoPrevia(unidadId){
+  const cont = document.getElementById('prev-evidencia-previas'); if (!cont) return;
+  cont.innerHTML = '';
+  const { data } = await sb.from('bg_preventivo_historial').select('evidencia_paths,fecha')
+    .eq('unidad_id', unidadId).eq('tipo','servicio').order('fecha', { ascending:false }).limit(1).maybeSingle();
+  const paths = data?.evidencia_paths || [];
+  if (!paths.length) return;
+  await Promise.all(paths.map(p => avBlob('mant', p)));
+  cont.innerHTML = `<div style="font-size:10.5px;color:var(--text3);margin-bottom:4px">Evidencia del servicio anterior (${esc(data.fecha||'')})</div>${opMiniaturas('mant', paths)}`;
+}
+
+// ── Traer lecturas actuales de Samsara (12-dic-2026) ──
+// Llama al Edge Function preventivo-samsara, que a su vez llama a la API de Samsara
+// con el token de la organización (nunca expuesto al navegador) y devuelve el
+// odómetro y las horas de motor actuales de la unidad, mapeada por unidades.samsara_unidad.
+async function traerDeSamsara(auto){
+  const unidadId = PREV._editando; if (!unidadId) return;
+  const info = document.getElementById('prev-samsara-info');
+  const btn = document.getElementById('prev-samsara-btn');
+  if (!auto && info) info.textContent = 'Consultando Samsara…';
+  if (btn) btn.disabled = true;
+  try {
+    const { data, error } = await sb.functions.invoke('preventivo-samsara', { body: { unidadId } });
+    if (error || !data?.ok){
+      const msg = data?.reason === 'sin_mapeo' ? 'Esta unidad no tiene Samsara vinculado' : (data?.reason === 'sin_dato' ? 'Samsara no tiene lectura reciente de esta unidad' : 'No se pudo consultar Samsara');
+      if (info) info.textContent = auto ? '' : msg;
+      if (!auto) toast(msg, 'info');
+      return;
+    }
+    if (data.km != null) document.getElementById('prev-kmhoy').value = data.km;
+    if (data.hrs != null) document.getElementById('prev-hrsmotor').value = data.hrs;
+    if (info) info.textContent = `Samsara: ${data.km ?? '—'} km · ${data.hrs ?? '—'} hrs (leído ahora)`;
+  } catch(e){
+    if (!auto) toast('No se pudo consultar Samsara', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function abrirPreventivo(unidadId){
-  if (!can('fleet')) return;
-  const r = PREV.rows.find(x => x.unidad_id === unidadId); if (!r) return;
-  const u = PREV.unidades[unidadId];
+  if (!puedePreventivo()) return;
+  // Si la unidad todavía no tiene fila en bg_preventivos (unidad nueva, o nunca se cargó su
+  // programa) se abre igual el modal con valores en blanco — guardarPreventivo() hace upsert,
+  // así que esto también sirve para CREAR el registro, no solo editarlo.
+  const r = PREV.rows.find(x => x.unidad_id === unidadId) || { unidad_id:unidadId };
+  const u = PREV.unidades[unidadId]; if (!u) return;
   document.getElementById('prev-modal-titulo').textContent = `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim();
   document.getElementById('prev-modal-obs').textContent = r.observaciones || '';
   document.getElementById('prev-ultimo').value = r.ultimo_servicio || '';
@@ -14629,34 +15003,168 @@ function abrirPreventivo(unidadId){
   document.getElementById('prev-kmhoy').value = r.km_hoy ?? '';
   document.getElementById('prev-hrsmotor').value = r.hrs_motor ?? '';
   document.getElementById('prev-observaciones').value = r.observaciones || '';
+  document.getElementById('prev-samsara-info').textContent = '';
+  _prevEvid.forEach(m => URL.revokeObjectURL(m.url)); _prevEvid = [];
+  renderEvidenciaPreventivoPreview();
+  mostrarEvidenciaPreventivoPrevia(unidadId);
   PREV._editando = unidadId;
   openModal('modal-preventivo');
+  // Autocompleta Km hoy/Hrs. motor desde Samsara solo si llegan vacíos (unidad sin
+  // programa todavía, o nunca se habían capturado) — si ya traían un valor guardado
+  // no se pisa solo; el supervisor/mecánico usa el botón "Traer de Samsara" si lo quiere.
+  if (r.km_hoy == null && r.hrs_motor == null) traerDeSamsara(true);
 }
 
 async function guardarPreventivo(){
-  const unidadId = PREV._editando; if (!unidadId) return;
+  const unidadId = PREV._editando; if (!unidadId || !puedePreventivo()) return;
   const fv = id => { const v = document.getElementById(id).value; return v === '' ? null : v; };
   const fn = id => { const v = document.getElementById(id).value; return v === '' ? null : Number(v); };
+  const fechaReal = fv('prev-real');
+  const intervaloKm = fn('prev-ikm'), intervaloHrs = fn('prev-ihr');
+  const kmHoy = fn('prev-kmhoy'), hrsMotor = fn('prev-hrsmotor');
+  let siguiente = fv('prev-siguiente');
+
+  // ── Historial + evidencia: registra que este servicio se acaba de cargar, antes
+  // de calcular nada — así siempre queda la foto/comprobante aunque el cálculo de
+  // abajo no pueda correr (p. ej. primera vez, sin carga anterior con qué comparar). ──
+  let evidenciaPaths = [];
+  if (_prevEvid.length){
+    const u = PREV.unidades[unidadId];
+    for (let i = 0; i < _prevEvid.length; i++){
+      const p = `${currentUser.userId}/preventivo/${unidadId}/${Date.now()}_${i + 1}.jpg`;
+      const { error } = await sb.storage.from('mant').upload(p, _prevEvid[i].blob, { contentType:'image/jpeg' });
+      if (error){ toast('Error subiendo evidencia: ' + error.message, 'error'); return; }
+      evidenciaPaths.push(p);
+    }
+  }
+
+  // ── Reprogramación por ritmo real de uso (12-dic-2026) ──
+  // Busca la carga de servicio anterior de esta unidad (antes de insertar la de hoy).
+  // Si existe y trae km/hrs y fecha, calcula cuántos km/hrs se hicieron por día entre
+  // esa carga y ésta, y con eso en cuántos días se llega al intervalo configurado
+  // (el que ocurra primero entre km y horas, igual que en el letrero del taller:
+  // "cada 12,000 km. / 300 hrs."). Si es la primera carga de la unidad, o los datos
+  // no alcanzan para un cálculo confiable, se respeta lo que se haya escrito a mano
+  // en "Próximo servicio".
+  let calculoAuto = false;
+  if (fechaReal && (intervaloKm || intervaloHrs) && (kmHoy != null || hrsMotor != null)){
+    const { data: anterior } = await sb.from('bg_preventivo_historial').select('fecha,km,hrs')
+      .eq('unidad_id', unidadId).eq('tipo','servicio').order('fecha', { ascending:false }).limit(1).maybeSingle();
+    if (anterior && anterior.fecha && anterior.fecha !== fechaReal){
+      const dias = Math.round((parseFecha(fechaReal) - parseFecha(anterior.fecha)) / 86400000);
+      if (dias > 0){
+        const opcionesDias = [];
+        if (intervaloKm && kmHoy != null && anterior.km != null){
+          const ritmoKmDia = (kmHoy - anterior.km) / dias;
+          if (ritmoKmDia > 0) opcionesDias.push(intervaloKm / ritmoKmDia);
+        }
+        if (intervaloHrs && hrsMotor != null && anterior.hrs != null){
+          const ritmoHrsDia = (hrsMotor - anterior.hrs) / dias;
+          if (ritmoHrsDia > 0) opcionesDias.push(intervaloHrs / ritmoHrsDia);
+        }
+        if (opcionesDias.length){
+          const diasRestantes = Math.max(0, Math.floor(Math.min(...opcionesDias)));
+          const nueva = new Date(parseFecha(fechaReal).getTime() + diasRestantes * 86400000);
+          siguiente = nueva.toISOString().slice(0, 10);
+          calculoAuto = true;
+        }
+      }
+    }
+  }
+
   const payload = {
     ultimo_servicio: fv('prev-ultimo'),
-    fecha_real: fv('prev-real'),
-    siguiente: fv('prev-siguiente'),
+    fecha_real: fechaReal,
+    siguiente,
     lavado_ultimo: fv('prev-lavado'),
-    intervalo_km: fn('prev-ikm'),
-    intervalo_hrs: fn('prev-ihr'),
-    km_ultimo: fn('prev-kmultimo'),
-    km_hoy: fn('prev-kmhoy'),
-    hrs_motor: fn('prev-hrsmotor'),
+    intervalo_km: intervaloKm,
+    intervalo_hrs: intervaloHrs,
+    km_ultimo: kmHoy, // el servicio recién cargado ES el nuevo punto base de referencia
+    km_hoy: kmHoy,
+    hrs_motor: hrsMotor,
     observaciones: document.getElementById('prev-observaciones').value.trim() || null,
     updated_at: new Date().toISOString()
   };
-  const { error } = await sb.from('bg_preventivos').update(payload).eq('unidad_id', unidadId);
+  // upsert (no update): así sirve tanto para editar una fila existente como para crear la
+  // de una unidad que todavía no tenía programa cargado (ver abrirPreventivo/abrirAgregarPreventivo).
+  const { error } = await sb.from('bg_preventivos').upsert({ unidad_id:unidadId, ...payload }, { onConflict:'unidad_id' });
   if (error){ toast(error.message, 'error'); return; }
+
+  if (fechaReal){
+    await sb.from('bg_preventivo_historial').insert({
+      unidad_id: unidadId, tipo:'servicio', fecha: fechaReal, km: kmHoy, hrs: hrsMotor,
+      notas: payload.observaciones, registrado_por: currentUser.userId, evidencia_paths: evidenciaPaths
+    });
+  }
+
   const u = PREV.unidades[unidadId];
   await audit('mantenimiento', `Mantenimiento preventivo actualizado: <strong>${esc(u?.bak || '')}</strong>`, 'b');
   closeModal('modal-preventivo');
-  toast('Guardado', 'success');
+  _prevEvid.forEach(m => URL.revokeObjectURL(m.url)); _prevEvid = [];
+  toast(calculoAuto ? 'Guardado — próximo servicio recalculado por ritmo real de uso' : 'Guardado', 'success');
   renderPreventivo();
+}
+
+// "+ Agregar unidad al programa" (12-dic-2026) — antes no existía ninguna forma de CARGAR
+// el programa de mantenimiento preventivo de una unidad nueva: abrirPreventivo() solo
+// encontraba unidades que YA tenían fila en bg_preventivos (PREV.rows.find). Una unidad sin
+// fila simplemente nunca aparecía en esta pantalla. Este botón resuelve exactamente eso:
+// lista las unidades activas que todavía no tienen programa y abre el mismo modal para cargarlo.
+async function abrirAgregarPreventivo(){
+  if (!puedePreventivo()) return;
+  const [uni, pv] = await Promise.all([
+    sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak'),
+    sb.from('bg_preventivos').select('unidad_id')
+  ]);
+  const conProgram = new Set((pv.data || []).map(r => r.unidad_id));
+  const faltantes = (uni.data || []).filter(u => u.estatus !== 'baja' && !conProgram.has(u.id));
+  const sel = document.getElementById('agr-prev-unidad');
+  sel.innerHTML = faltantes.map(u => `<option value="${u.id}">${esc(u.bak)} — ${esc(u.marca||'')} ${esc(u.modelo||'')}</option>`).join('');
+  sel.style.display = faltantes.length ? '' : 'none';
+  document.getElementById('agr-prev-vacio').style.display = faltantes.length ? 'none' : '';
+  openModal('modal-agregar-preventivo');
+}
+function confirmarAgregarPreventivo(){
+  const unidadId = document.getElementById('agr-prev-unidad').value; if (!unidadId) return;
+  closeModal('modal-agregar-preventivo');
+  // Asegura que la unidad exista en PREV.unidades aunque no se haya visto en renderPreventivo() todavía
+  if (!PREV.unidades[unidadId]){
+    const opt = document.querySelector(`#agr-prev-unidad option[value="${unidadId}"]`);
+    if (opt) PREV.unidades[unidadId] = { id:unidadId, bak:opt.textContent.split(' — ')[0] };
+  }
+  abrirPreventivo(unidadId);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PESTAÑAS DE MANTENIMIENTO (12-dic-2026) — General / Preventivo / Combustibles
+// unificados en una sola página (antes 3 accesos separados). Qué pestañas ve
+// cada quien se recalcula en cada render a partir de caps().pages, exactamente
+// igual que ya hacía finTabs() en Control de gastos: respeta rol y permisos de
+// módulo extra v2 sin duplicar esa lógica en ningún otro lado.
+// ═══════════════════════════════════════════════════════════════════
+let MANT_TAB = { tab:'general' };
+function mantTabsDisponibles(){
+  const p = caps().pages, t = [];
+  if (p.includes('mantenimiento')) t.push(['general','General']);
+  if (p.includes('preventivo')) t.push(['preventivo','Preventivo']);
+  if (p.includes('combustible')) t.push(['combustible','Combustibles']);
+  return t;
+}
+function irMantTab(tab){ MANT_TAB.tab = tab; nav('mantenimiento', null); }
+async function renderMantenimientoTabs(){
+  const tabs = mantTabsDisponibles();
+  if (!tabs.some(t => t[0] === MANT_TAB.tab)) MANT_TAB.tab = (tabs[0] || [])[0] || 'general';
+  const tabsEl = document.getElementById('mant-tabs');
+  if (tabsEl) tabsEl.innerHTML = tabs.length > 1
+    ? tabs.map(([k,l]) => `<button class="btn ${MANT_TAB.tab===k?'primary':''}" onclick="irMantTab('${k}')">${l}</button>`).join('')
+    : '';
+  ['general','preventivo','combustible'].forEach(k => {
+    const el = document.getElementById('mant-pane-' + k);
+    if (el) el.style.display = (k === MANT_TAB.tab) ? '' : 'none';
+  });
+  if (MANT_TAB.tab === 'preventivo') renderPreventivo();
+  else if (MANT_TAB.tab === 'combustible') renderCombustible();
+  else renderMantenimiento();
 }
 
 async function renderMantenimiento(){
@@ -15747,17 +16255,26 @@ async function solResolver(id, aprobar){
 async function opBadges(){
   try {
     const set = (id, n) => { const e = document.getElementById(id); if (e){ e.textContent = n || ''; e.style.display = n ? 'inline-flex' : 'none'; } };
+    // bdg-mant es ahora UN solo badge para los 3 ex-módulos fusionados en Mantenimiento
+    // (General + Preventivo + Combustibles) — se acumula aquí en vez de pisarse entre sí.
+    let bdgMant = 0;
     if (caps().pages.includes('mantenimiento') && mantEsGerencia()){
       const { data } = await sb.from('mant_informes').select('id,nivel').neq('nivel', 'ok').gt('created_at', new Date(Date.now() - 7 * 864e5).toISOString());
       const ids = (data || []).map(x => x.id);
       const rs = ids.length ? (await sb.from('mant_respuestas').select('informe_id').in('informe_id', ids)).data : [];
       const resp = new Set((rs || []).map(x => x.informe_id));
-      set('bdg-mant', ids.filter(i => !resp.has(i)).length);
+      bdgMant += ids.filter(i => !resp.has(i)).length;
     }
     if (currentUser.role === 'mantenimiento'){
       const { data } = await sb.from('solicitudes_op').select('id,etapa').eq('estatus', 'aprobada');
-      set('bdg-mant', (data || []).filter(x => x.etapa !== 'terminada').length);
+      bdgMant += (data || []).filter(x => x.etapa !== 'terminada').length;
     }
+    if (caps().pages.includes('preventivo')){
+      const hoyIso = fmtDate(new Date());
+      const { data } = await sb.from('bg_preventivos').select('siguiente').lt('siguiente', hoyIso);
+      bdgMant += (data || []).length;
+    }
+    set('bdg-mant', bdgMant);
     if (caps().pages.includes('solicitudes')){
       const { data } = await sb.from('solicitudes_op').select('aprobador').eq('estatus', 'pendiente');
       let n = (data || []).filter(s => solPuedeResolver(s.aprobador)).length;
@@ -15768,11 +16285,6 @@ async function opBadges(){
         n += c.count || 0;
       }
       set('bdg-sol', n);
-    }
-    if (caps().pages.includes('preventivo')){
-      const hoyIso = fmtDate(new Date());
-      const { data } = await sb.from('bg_preventivos').select('siguiente').lt('siguiente', hoyIso);
-      set('bdg-preventivo', (data || []).length);
     }
     if (typeof sheVeTodo === 'function' && sheVeTodo()) renderRojosMuro();
   } catch(e){}
@@ -15790,7 +16302,8 @@ const SYNC_RENDER = {
   kpis:() => renderKPIs(), procesos:() => renderProcesos(), muro:() => renderMuro(), finanzas:() => renderFinanzas(),
   miasistencia:() => renderMiAsistencia(), mantenimiento:() => renderMantenimiento(), solicitudes:() => renderSolicitudes(),
   insignias:() => renderInsignias(), seguridad:() => { renderSeg(); renderRojosMuro(); }, equipoasis:() => renderEquipoAsistencia(),
-  compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo()
+  compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo(),
+  operacion:() => renderOperacion()
 };
 function syncOcupado(){
   if (document.querySelector('.overlay.open')) return true;
@@ -16846,6 +17359,120 @@ async function renderPanelAsistencia(rows, h, contId){
     <div style="font-size:13px">Este mes llegamos <strong>${pctEq}% puntuales</strong> como equipo.</div>
     <div style="position:relative;height:8px;background:var(--border);border-radius:4px;margin:10px 0 6px"><div style="height:100%;width:${pctEq}%;background:var(--green);border-radius:4px"></div><div style="position:absolute;left:${META_EQUIPO_PCT}%;top:-3px;width:2px;height:14px;background:var(--text2)"></div></div>
     <div style="font-size:11px;color:var(--text3)">${pctEq >= META_EQUIPO_PCT ? `¡Meta del ${META_EQUIPO_PCT}% alcanzada! Gracias, equipo.` : `Nuestra meta es ${META_EQUIPO_PCT}%. Entre todos podemos lograrlo.`}</div>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   OPERACIÓN — hub que unifica Flota, Rutas, Mantenimiento, Casetas, Bandeja de
+   Monitoreo, Sedes y Geocercas en una sola página (14-dic-2026, pedido de Marco:
+   "unificación de Operación"). Ver OPERACION_SUBPAGINAS/paginasNav() más arriba
+   para cómo estas páginas dejan de tener entrada propia en sidebar/tabbar/chips.
+   Esta página NO reemplaza las páginas de cada módulo (#page-flota, #page-rutas...,
+   que siguen existiendo intactas con todo su código) — es solo una pantalla de
+   entrada con 4 indicadores clave + tarjetas tipo "Configuración de Windows" que
+   navegan a cada una. Cada tarjeta y cada indicador solo aparece si la cuenta
+   actual tiene acceso a esa página (rol o permiso de módulo extra, vía
+   caps().pages — ya incluye ambos, ver aplicarPermisosModuloExtra()). */
+const OPERACION_CARDS = [
+  { page:'flota',         desc:'Unidades, documentos y estatus de la flota' },
+  { page:'rutas',         desc:'Cumplimiento y órdenes de servicio del día' },
+  { page:'mantenimiento', desc:'Correctivo, preventivo y combustibles' },
+  { page:'casetas',       desc:'Conciliación de cruces de caseta' },
+  { page:'bandeja',       desc:'Hallazgos detectados vía Samsara' },
+  { page:'sites',         desc:'Sedes y zonas operativas' },
+  { page:'geocercas',     desc:'Geocercas de asistencia y de clientes' },
+];
+function renderOperacion(){
+  const metrics = document.getElementById('op-hub-metrics');
+  const cardsEl = document.getElementById('op-hub-cards');
+  if (!metrics || !cardsEl) return;
+  const pages = caps().pages;
+
+  // Tarjetas: no dependen de ninguna consulta (solo de caps().pages, ya en memoria),
+  // así que se pintan de inmediato — nunca hay que esperar red para verlas.
+  const cards = OPERACION_CARDS.filter(c => pages.includes(c.page));
+  cardsEl.innerHTML = cards.map(c => `
+    <div class="panel" onclick="nav('${c.page}',null)" style="padding:16px;margin:0;cursor:pointer;display:flex;flex-direction:column;gap:8px">
+      <div style="width:34px;height:34px;border-radius:9px;background:var(--border);display:flex;align-items:center;justify-content:center;color:var(--text2)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.4" viewBox="0 0 16 16" style="width:18px;height:18px">${mbIcon(c.page)}</svg>
+      </div>
+      <div style="font-family:var(--head);font-weight:800;font-size:13px;color:var(--text)">${esc(PAGE_TITLES[c.page]||c.page)}</div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.4">${esc(c.desc)}</div>
+    </div>`).join('') || '<div class="empty-sub" style="padding:14px">No tienes acceso a ningún módulo de Operación todavía.</div>';
+
+  // 4 indicadores clave — cada uno se calcula solo si la cuenta puede ver esa página.
+  // Reutilizan EXACTAMENTE la misma lógica que cada página fuente, para que el número
+  // del hub nunca contradiga lo que se ve al entrar al módulo:
+  //  - Estado de la flota: mismo cálculo que "Disponibilidad flota" de KPIs.
+  //  - Cumplimiento de rutas del día: mismo cálculo que "Cumplimiento del día" de Rutas.
+  //  - Hallazgos de Monitoreo pendientes: mismo criterio (estado != cerrado) que usa
+  //    la propia Bandeja de Monitoreo para sus pendientes.
+  //  - Preventivo próximo a vencer: mismo prevEstado()/umbral de 30 días que usa la
+  //    página de Mantenimiento preventivo para sus secciones "Atrasadas"/"Próximas".
+  //
+  // 14-dic-2026 — BUG reportado por Marco (video: "titileos al cambiar de página"):
+  // esta función era 'async' y hacía 3 consultas a Supabase una tras otra con
+  // 'await' ANTES de escribir nada en el DOM, así que #op-hub-metrics se quedaba
+  // completamente vacío/en blanco cada vez que se entraba a Operación (unos
+  // 300-500ms), mientras el resto de la app (Flota, Rutas, Dashboard...) lee datos
+  // ya precargados en DB.* y pinta de inmediato. Fix: la plantilla de cada
+  // indicador se pinta YA, con "…"/"cargando…", y cada consulta corre en paralelo
+  // (no una function async que bloquea el pintado) y solo actualiza su propia
+  // tarjeta cuando responde — la página nunca vuelve a quedar en blanco.
+  const def = [];
+  if (pages.includes('flota')) def.push({ id:'op-w-flota', cls:'g', lbl:'Estado de la flota', pg:'flota' });
+  if (pages.includes('rutas')) def.push({ id:'op-w-rutas', cls:'b', lbl:'Cumplimiento de rutas del día', pg:'rutas' });
+  if (pages.includes('bandeja')) def.push({ id:'op-w-bandeja', cls:'a', lbl:'Hallazgos de Monitoreo pendientes', pg:'bandeja' });
+  if (pages.includes('mantenimiento') || pages.includes('preventivo')) def.push({ id:'op-w-prev', cls:'r', lbl:'Preventivo próximo a vencer', pg:'mantenimiento' });
+
+  metrics.innerHTML = def.map(d => `
+    <div class="mcard ${d.cls}" id="${d.id}" onclick="nav('${d.pg}',null)" style="cursor:pointer">
+      <div class="mcard-lbl">${esc(d.lbl)}</div><div class="mcard-val">…</div><div class="mcard-sub">cargando…</div>
+    </div>`).join('') || '<div class="empty-sub" style="padding:14px">Sin indicadores disponibles para esta cuenta.</div>';
+
+  const setW = (id, val, sub) => {
+    const el = document.getElementById(id); if (!el) return; // la página pudo cambiar mientras la consulta volaba
+    const v = el.querySelector('.mcard-val'), s = el.querySelector('.mcard-sub');
+    if (v) v.textContent = val; if (s) s.textContent = sub;
+  };
+
+  if (pages.includes('flota')){
+    // Sin consulta: DB.unidades ya está en memoria (igual que Flota/KPIs), se llena al instante.
+    const act = DB.unidades.filter(u => u.estatus === 'activo').length, tot = DB.unidades.length;
+    const pct = tot ? Math.round(act / tot * 100) : 0;
+    setW('op-w-flota', pct + '%', `${act} activas de ${tot}`);
+  }
+  if (pages.includes('rutas')){
+    (async () => {
+      try {
+        const hoy = hoyLocal();
+        const { data } = await sb.from('ordenes_servicio').select('estado').eq('fecha', hoy).neq('estado', 'anulada');
+        const filas = data || [], tot = filas.length, comp = filas.filter(o => o.estado === 'completada').length;
+        const pct = tot ? Math.round(comp / tot * 100) : 0;
+        setW('op-w-rutas', pct + '%', `${comp} de ${tot} servicios`);
+      } catch(e){ setW('op-w-rutas', '—', 'no disponible'); }
+    })();
+  }
+  if (pages.includes('bandeja')){
+    (async () => {
+      try {
+        const { count } = await sb.from('monitoreo_hallazgos').select('id', { count:'exact', head:true }).neq('estado', 'cerrado');
+        setW('op-w-bandeja', count || 0, 'sin cerrar');
+      } catch(e){ setW('op-w-bandeja', '—', 'no disponible'); }
+    })();
+  }
+  if (pages.includes('mantenimiento') || pages.includes('preventivo')){
+    (async () => {
+      try {
+        const [pv, uni] = await Promise.all([
+          sb.from('bg_preventivos').select('unidad_id,siguiente'),
+          sb.from('unidades').select('id,estatus')
+        ]);
+        const activos = new Set((uni.data || []).filter(u => u.estatus !== 'baja').map(u => u.id));
+        const n = (pv.data || []).filter(r => activos.has(r.unidad_id) && ['atrasado','proximo'].includes(prevEstado(r.siguiente))).length;
+        setW('op-w-prev', n, 'atrasado + próximos 30 días');
+      } catch(e){ setW('op-w-prev', '—', 'no disponible'); }
+    })();
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -17921,7 +18548,15 @@ const _geoEstado = {};
 const CENTRO_DEFECTO_GEO = [19.5099844, -99.090379]; // Ecatepec — solo como punto de partida si la sede no tiene geocerca aún
 
 function puedeConfigurarGeocercas(){
-  return !!currentUser && ['direccion_ceo','rh','supervisor','supervisor_regional','administracion'].includes(currentUser.role);
+  return !!currentUser && (['direccion_ceo','rh','supervisor','supervisor_regional','administracion'].includes(currentUser.role) || tienePermisoModulo('geocercas','lectura'));
+}
+// 14-dic-2026: permiso extra 'geocercas' (catálogo completo) — ver/arrastrar pines solo pide
+// lectura; guardar (sedes_asistencia/sedes_asistencia_site) pide lectura_escritura, igual que
+// el RLS. OJO: el panel de pines de CLIENTES de ruta (dentro de esta misma página) se guarda en
+// ruta_clientes y ese RLS sigue pidiendo el permiso 'rutas', no 'geocercas' — son tablas
+// distintas, así que para editar esos pines hace falta además 'Rutas: lectura y escritura'.
+function puedeEditarGeocercas(){
+  return !!currentUser && (['direccion_ceo','rh','supervisor','supervisor_regional','administracion'].includes(currentUser.role) || tienePermisoModulo('geocercas','lectura_escritura'));
 }
 
 async function renderGeocercas(){
@@ -18093,7 +18728,7 @@ async function ipSede(id){
   toast(`Red agregada: ${nueva}. Pulsa Guardar.`, 'success');
 }
 async function guardarGeocerca(id, nombre, tipo){
-  if (!puedeConfigurarGeocercas()) return;
+  if (!puedeEditarGeocercas()) return;
   const st = _geoEstado[id];
   if (!st || st.lat == null || st.lng == null){ toast('Toca el mapa para colocar la geocerca','error'); return; }
   const radio_m = parseInt(st.radio) || 150;
@@ -18108,6 +18743,164 @@ async function guardarGeocerca(id, nombre, tipo){
   if (error){ toast(error.message,'error'); return; }
   await audit('config', `Geocerca de sede configurada: ${esc(nombre)}`, 'a');
   toast('Geocerca guardada','success'); renderGeocercas();
+}
+
+// ===== Geocercas de clientes (Fase 1 de ordenes de servicio automaticas por geocerca) =====
+// Cada cliente de ruta_clientes trae un pin propuesto por geocodificacion automatica
+// (geo_lat/geo_lng/geo_estado, llenados por el Edge Function "geocodificar-ruta-clientes").
+// Comprobamos en pruebas reales que NINGUN pin automatico es confiable por si solo —
+// direcciones mexicanas abreviadas pueden matchear con un lugar de otro estado, o quedar
+// a varios km de distancia dentro de la misma zona — por eso aqui Marco revisa y arrastra
+// cada uno a mano antes de que pase a geo_estado='revisado'. Solo desde 'revisado' se podra
+// activar mas adelante una geocerca real para disparar ordenes de servicio automaticas.
+let _geoccTodos = [];
+let _geoccCargado = false;
+let _geoccMapa = null, _geoccMarker = null, _geoccCircle = null;
+let _geoccActualId = null;
+
+async function renderGeoClientesPanel(){
+  const cont = document.getElementById('geocc-resumen');
+  if (!cont || !puedeConfigurarGeocercas()) return;
+  if (!_geoccCargado){
+    const { data, error } = await sb.from('ruta_clientes')
+      .select('id, nombre, direccion, ruta_id, geo_lat, geo_lng, geo_radio_m, geo_estado, geo_fuente, rutas(nombre)')
+      .order('nombre');
+    if (error){ cont.innerHTML = `<div class="empty-sub">Error cargando clientes: ${esc(error.message)}</div>`; return; }
+    _geoccTodos = (data||[]).map(c => ({ ...c, ruta_nombre: c.rutas?.nombre || '(sin ruta)' }));
+    _geoccCargado = true;
+  }
+  pintarResumenGeocc();
+  pintarFiltroRutaGeocc();
+  renderGeoClientesLista();
+}
+
+function pintarResumenGeocc(){
+  const cont = document.getElementById('geocc-resumen');
+  if (!cont) return;
+  const total = _geoccTodos.length;
+  const revisados = _geoccTodos.filter(c => c.geo_estado === 'revisado').length;
+  const pct = total ? Math.round(revisados/total*100) : 0;
+  cont.innerHTML = `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div style="font-size:13px"><strong>${revisados}</strong> de <strong>${total}</strong> clientes revisados (${pct}%)</div>
+    <div style="flex:1;min-width:140px;height:8px;background:var(--g-surface2);border-radius:99px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--g-accent)"></div></div>
+  </div>`;
+}
+
+function pintarFiltroRutaGeocc(){
+  const sel = document.getElementById('geocc-filtro-ruta');
+  if (!sel) return;
+  const valPrevio = sel.value;
+  const rutas = [...new Set(_geoccTodos.map(c => c.ruta_nombre))].sort();
+  sel.innerHTML = `<option value="">Todas las rutas (${_geoccTodos.length})</option>` +
+    rutas.map(r => {
+      const n = _geoccTodos.filter(c => c.ruta_nombre === r).length;
+      const pend = _geoccTodos.filter(c => c.ruta_nombre === r && c.geo_estado !== 'revisado').length;
+      return `<option value="${esc(r)}">${esc(r)} — ${pend} pendientes de ${n}</option>`;
+    }).join('');
+  if (valPrevio && [...sel.options].some(o => o.value === valPrevio)) sel.value = valPrevio;
+}
+
+function renderGeoClientesLista(){
+  const cont = document.getElementById('geocc-lista');
+  if (!cont) return;
+  const filtroRuta = document.getElementById('geocc-filtro-ruta')?.value || '';
+  const verRevisados = document.getElementById('geocc-ver-revisados')?.checked;
+  let lista = _geoccTodos.filter(c => !filtroRuta || c.ruta_nombre === filtroRuta);
+  if (!verRevisados) lista = lista.filter(c => c.geo_estado !== 'revisado');
+  pintarResumenGeocc();
+  if (!lista.length){ cont.innerHTML = '<div class="empty-sub">Nada pendiente aquí 🎉</div>'; if (_geoccMapa){ _geoccMapa.remove(); _geoccMapa=null; } return; }
+  const pill = c => {
+    if (c.geo_estado === 'revisado') return '<span class="geo-pill g">Revisado</span>';
+    if (c.geo_estado === 'auto') return '<span class="geo-pill m">Auto</span>';
+    if (c.geo_estado === 'aproximado') return '<span class="geo-pill warn">Aproximado</span>';
+    if (c.geo_estado === 'sin_match') return '<span class="geo-pill warn">Sin ubicación</span>';
+    return '<span class="geo-pill warn">Pendiente</span>';
+  };
+  cont.innerHTML = lista.map(c => `<div class="geo-card" style="padding:10px 12px;cursor:pointer;${c.id===_geoccActualId?'border-color:var(--g-accent)':''}" onclick="geoClienteSeleccionar('${c.id}')">
+    <div class="geo-card-top" style="gap:6px"><span class="geo-card-name" style="font-size:12px">${esc(c.nombre)}</span>${pill(c)}</div>
+    <div style="font-size:10.5px;color:var(--g-ink3);margin-top:2px">${esc(c.ruta_nombre)}</div>
+  </div>`).join('');
+  if (!lista.some(c => c.id === _geoccActualId)) geoClienteSeleccionar(lista[0].id);
+  else geoClienteSeleccionar(_geoccActualId, true);
+}
+
+function geoClienteSeleccionar(id, soloRefrescarLista){
+  const c = _geoccTodos.find(x => x.id === id);
+  if (!c) return;
+  _geoccActualId = id;
+  if (!soloRefrescarLista) renderGeoClientesLista();
+  const yaUbicado = c.geo_lat != null && c.geo_lng != null;
+  const centro = yaUbicado ? [c.geo_lat, c.geo_lng] : CENTRO_DEFECTO_GEO;
+  const radio = c.geo_radio_m || 80;
+  document.getElementById('geocc-rad').value = radio;
+  document.getElementById('geocc-rad-val').textContent = radio;
+  const fuenteTxt = { auto:'coincidencia a nivel de calle', aproximado:'coincidencia solo a nivel de colonia/código postal — revisa con cuidado', }[c.geo_estado] || 'sin coincidencia automática — colócalo a mano';
+  document.getElementById('geocc-detalle').innerHTML = `<strong>${esc(c.nombre)}</strong><br>${esc(c.direccion||'(sin dirección registrada)')}<br>Ruta: ${esc(c.ruta_nombre)} · ${fuenteTxt}`;
+  const cont = document.getElementById('geocc-mapa');
+  if (!cont) return;
+  if (!_geoccMapa){
+    _geoccMapa = L.map(cont, { attributionControl: true }).setView(centro, yaUbicado ? 16 : 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(_geoccMapa);
+    const iconoPin = L.divIcon({
+      html: '<svg width="26" height="34" viewBox="0 0 26 34" fill="none"><path d="M13 0C5.8 0 0 5.8 0 13c0 9.5 13 21 13 21s13-11.5 13-21C26 5.8 20.2 0 13 0z" fill="#52d483"/><circle cx="13" cy="13" r="5" fill="#0a0a0a"/></svg>',
+      className: '', iconSize: [26,34], iconAnchor: [13,34]
+    });
+    _geoccMarker = L.marker(centro, { icon: iconoPin, draggable: true }).addTo(_geoccMapa);
+    _geoccCircle = L.circle(centro, { radius: radio, color:'#52d483', fillColor:'#52d483', fillOpacity:0.15, weight:2 }).addTo(_geoccMapa);
+    const mover = latlng => {
+      _geoccMarker.setLatLng(latlng); _geoccCircle.setLatLng(latlng);
+      const cc = _geoccTodos.find(x => x.id === _geoccActualId);
+      if (cc){ cc._nuevoLat = latlng.lat; cc._nuevoLng = latlng.lng; }
+    };
+    _geoccMapa.on('click', e => mover(e.latlng));
+    _geoccMarker.on('drag', e => mover(e.target.getLatLng()));
+    setTimeout(() => _geoccMapa.invalidateSize(), 150);
+  } else {
+    _geoccMapa.setView(centro, yaUbicado ? 16 : 12);
+    _geoccMarker.setLatLng(centro);
+    _geoccCircle.setLatLng(centro); _geoccCircle.setRadius(radio);
+    setTimeout(() => _geoccMapa.invalidateSize(), 50);
+  }
+  c._nuevoLat = centro[0]; c._nuevoLng = centro[1];
+}
+
+function geoClienteCambiarRadio(val){
+  const n = parseInt(val);
+  document.getElementById('geocc-rad-val').textContent = n;
+  if (_geoccCircle) _geoccCircle.setRadius(n);
+}
+
+async function geoClienteGuardar(campos){
+  const c = _geoccTodos.find(x => x.id === _geoccActualId);
+  if (!c) return;
+  const { error } = await sb.from('ruta_clientes').update({ ...campos, geo_actualizado_en: new Date().toISOString() }).eq('id', c.id);
+  if (error){ toast(error.message,'error'); return; }
+  Object.assign(c, campos);
+  await audit('config', `Pin de geocerca revisado: ${esc(c.nombre)}`, 'a');
+  irAlSiguientePendienteGeocc();
+}
+
+function geoClienteConfirmar(){
+  const c = _geoccTodos.find(x => x.id === _geoccActualId);
+  if (!c) return;
+  const radio_m = parseInt(document.getElementById('geocc-rad').value) || 80;
+  geoClienteGuardar({ geo_lat: c._nuevoLat, geo_lng: c._nuevoLng, geo_radio_m: radio_m, geo_estado: 'revisado', geo_fuente: 'manual' });
+}
+function geoClienteSinUbicacion(){
+  geoClienteGuardar({ geo_lat: null, geo_lng: null, geo_estado: 'sin_match', geo_fuente: null });
+}
+function geoClienteOmitir(){ irAlSiguientePendienteGeocc(); }
+
+function irAlSiguientePendienteGeocc(){
+  pintarFiltroRutaGeocc();
+  const filtroRuta = document.getElementById('geocc-filtro-ruta')?.value || '';
+  const verRevisados = document.getElementById('geocc-ver-revisados')?.checked;
+  let lista = _geoccTodos.filter(c => !filtroRuta || c.ruta_nombre === filtroRuta);
+  if (!verRevisados) lista = lista.filter(c => c.geo_estado !== 'revisado');
+  const idxActual = lista.findIndex(c => c.id === _geoccActualId);
+  const siguiente = lista[idxActual+1] || lista[0];
+  _geoccActualId = siguiente ? siguiente.id : null;
+  renderGeoClientesLista();
 }
 
 async function renderConfig(){
@@ -18145,7 +18938,11 @@ async function renderConfig(){
 }
 
 async function guardarConfig(){
-  if (!is_direccion_local()){ toast('Sin permiso — solo Dirección puede editar la configuración','error'); return; }
+  // 14-dic-2026: ahora también puede guardar quien tenga el permiso extra 'configuracion'
+  // en lectura y escritura — OJO: esto es solo para los ajustes generales de aquí (empresa,
+  // plazos de monitoreo). Crear/editar cuentas sigue siendo solo de Dirección/RH/Gerencia,
+  // tanto en el botón (más abajo) como en el servidor (admin-create-user y relacionadas).
+  if (!is_direccion_local() && !tienePermisoModulo('configuracion','lectura_escritura')){ toast('Sin permiso — solo Dirección puede editar la configuración','error'); return; }
   const payload = {
     empresa: document.getElementById('cfg-empresa').value,
     rfc: document.getElementById('cfg-rfc').value,
