@@ -92,6 +92,10 @@ revoke execute on function public.score_eventos_after_ins_umbral()         from 
 --    alinearon aquí para que a quien se le dio ese permiso no le falle
 --    la subida del archivo.)
 --    La app sube a "<area>/<fecha>_<nombre>", así que sigue funcionando.
+--    (Ajuste 16-dic-2026: se usa "(select auth.uid())" y no "auth.uid()" solo.
+--    Con el select, Postgres calcula quién eres UNA vez por consulta y no una
+--    vez por cada archivo. Es la misma forma que usa la migración del 15-dic
+--    fix_rls_auth_uid_reevaluation_perf, que se hizo por la lentitud del login.)
 -- ---------------------------------------------------------------------
 drop policy if exists procesos_storage on storage.objects;
 
@@ -103,7 +107,7 @@ create policy procesos_storage_select on storage.objects
       public.is_direccion()
       -- Quien subió el archivo lo ve; hace falta porque la app sube el
       -- archivo ANTES de guardar la fila del proceso.
-      or owner_id = auth.uid()::text
+      or owner_id = (select auth.uid())::text
       -- La consulta a "procesos" respeta las reglas de esa tabla, así que
       -- solo encuentra procesos que el usuario ya tiene permitido ver.
       or exists (select 1 from public.procesos p where p.storage_path = storage.objects.name)
@@ -125,7 +129,7 @@ create policy procesos_storage_update on storage.objects
   using (
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
-      or owner_id = auth.uid()::text
+      or owner_id = (select auth.uid())::text
       or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   )
@@ -142,7 +146,7 @@ create policy procesos_storage_delete on storage.objects
   using (
     bucket_id = 'procesos' and (
       public.is_rh_or_direccion()
-      or owner_id = auth.uid()::text
+      or owner_id = (select auth.uid())::text
       or public.tiene_permiso_modulo('procesos', 'lectura_escritura')
     )
   );
