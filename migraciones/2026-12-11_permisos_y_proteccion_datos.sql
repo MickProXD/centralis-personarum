@@ -135,6 +135,7 @@ declare
   filas jsonb;
   excluir text[] := array['reset_password','chk_pins','chk_intentos','cuenta_reclamos',
                           'reclamo_intentos','vinculacion_intentos'];
+  omitidas text[] := '{}';
 begin
   if is_direccion() is not true then
     raise exception 'No autorizado: solo Dirección puede exportar respaldos';
@@ -144,9 +145,19 @@ begin
     where n.nspname = 'public' and c.relkind = 'r' and c.relname <> all(excluir)
     order by c.relname
   loop
+    -- 16-dic: Conciliación MeLi es un módulo que SOLO se abre por permiso por
+    -- persona, incluso para Dirección (decisión de Marco del 15-dic). El respaldo
+    -- corre con permisos de servidor, así que sin este filtro sacaría esas tablas
+    -- a quien no tiene el permiso. Solo entran si quien exporta tiene lectura.
+    if t.relname like 'conciliacion\_meli\_%' and tiene_permiso_modulo('conciliacion_meli','lectura') is not true then
+      omitidas := omitidas || t.relname;
+      continue;
+    end if;
     execute format('select coalesce(jsonb_agg(x), ''[]''::jsonb) from public.%I x', t.relname) into filas;
     salida := salida || jsonb_build_object(t.relname, filas);
   end loop;
+  -- Deja dicho en el archivo qué tablas se omitieron por falta de permiso.
+  salida := salida || jsonb_build_object('tablas_omitidas_sin_permiso', to_jsonb(omitidas));
   -- Lista de archivos guardados en Storage (no el archivo, solo dónde está),
   -- para saber qué faltaría si se perdiera el almacenamiento.
   salida := salida || jsonb_build_object('storage_inventario',
@@ -166,6 +177,9 @@ grant execute on function public.exportar_respaldo_completo() to authenticated;
 -- pueden hacerlo. Con este candado, si no eres Dirección la base responde con
 -- un mensaje claro y pide usar la baja (que guarda el historial).
 -- auth.uid() vacío = procesos internos del servidor; a esos no se les bloquea.
+-- Nota 16-dic: la migración no redefine current_role_app() ni
+-- tiene_permiso_modulo() (optimizadas el 15-dic con (select auth.uid())), así
+-- que esa corrección de velocidad se conserva tal cual.
 -- Nota 15-dic: el 14-dic se agregó el permiso extra por persona ('personal').
 -- Ese permiso deja ver, crear y editar colaboradores, pero NO borrar: este
 -- candado aplica igual a quien lo tenga. La migración no cambia ninguna regla
