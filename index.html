@@ -510,7 +510,7 @@ body{font-family:var(--body);background:var(--bg);color:var(--text);min-height:1
    antes de aparecer en cascada. Eso es justo lo que se veía como "parpadeo":
    cada vez que cambiabas de sección, sus tarjetas se apagaban y volvían a
    encenderse escalonadamente. Era puramente decorativo (sin función), así que
-   se quita en vez de intentar que corra una sola vez por página.
+   se quita en vez de intentar que corra una sola vez por página. */
 .mcard{transition:border-color .15s,transform .18s ease,box-shadow .18s ease}
 .mcard:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .btn{transition:transform .12s ease,filter .15s}
@@ -1240,8 +1240,14 @@ select.form-input option{background:var(--bg2)}
       </div>
       <div class="form-err" id="err-bienvenida" style="margin-top:8px">—</div>
     </div>
-    <div class="modal-foot">
+    <div class="modal-foot" style="flex-direction:column;gap:8px">
       <button class="btn primary" style="width:100%;justify-content:center" onclick="guardarCuestionarioBienvenida()">Guardar y entrar</button>
+      <!-- 15-dic-2026: este modal no se puede cerrar hasta completarlo (es obligatorio),
+           así que si algo vuelve a salir mal aquí (como ya pasó), la persona queda
+           atorada sin ninguna salida. Esta liga no evita el cuestionario — solo cierra
+           la sesión para que pueda intentar entrar de nuevo, en vez de quedar sin ninguna
+           opción en pantalla. -->
+      <a href="#" onclick="cerrarSesion();return false" style="font-size:11px;color:var(--text3);text-align:center;text-decoration:underline">¿Problemas para continuar? Cerrar sesión</a>
     </div>
   </div>
 </div>
@@ -5853,7 +5859,7 @@ async function renderManual(){
   _manLS('man_ver', M.version); // al abrir el manual se da por enterado de las novedades
 }
 /* Versión nueva: si publicamos una mejora mientras alguien tiene la app abierta, le avisamos para que actualice (si no, sigue usando la versión vieja) */
-let _verFirma = null, _verAvisado = false;
+let _verFirma = null, _verAvisado = false, _verBloqueos = 0;
 async function verLeerFirma(){
   try { const r = await fetch(location.pathname, { method:'HEAD', cache:'no-store' }); const f = (r.headers.get('etag') || '') + '|' + (r.headers.get('last-modified') || ''); return f === '|' ? null : f; } catch(e){ return null; }
 }
@@ -5862,7 +5868,30 @@ async function verRevisar(){
   const f = await verLeerFirma(); if (!f) return;
   if (!_verFirma){ _verFirma = f; return; }
   if (f === _verFirma) return;
-  if (document.querySelector('.overlay.open, #ses-vel')) return; // no interrumpir: se reintenta en el siguiente chequeo
+  if (document.getElementById('ses-vel')) return; // esta misma tarjeta ya se está mostrando
+  // 15-dic-2026 — BUG reportado por Marco/Edgar: alguien que se quedaba atorado en un
+  // modal roto (como pasó con "Bienvenida", sin botón para cerrarlo) NUNCA veía este
+  // aviso de actualizar, porque de por sí se saltaba mientras hubiera un '.overlay.open'
+  // — así que cerrar sesión y volver a entrar no ayudaba: seguían corriendo el mismo
+  // JavaScript viejo y roto ya cargado en el navegador, en vez de bajar el fix. Seguimos
+  // dándole un par de chances a que el modal se cierre solo (no queremos interrumpir un
+  // formulario normal a medio llenar), pero si ya van 3 chequeos (~15 min) topando con
+  // un overlay que no se cierra, mostramos el aviso de todas formas — esta tarjeta tiene
+  // más z-index que cualquier modal, así que se ve por encima y permite actualizar aunque
+  // el modal atorado siga detrás.
+  // 15-dic-2026 (2a vuelta): bajamos de 3 intentos (~15 min) a 1 (~5 min, o antes si
+  // la persona cambia de pestaña/app y vuelve, porque eso dispara un chequeo inmediato
+  // vía visibilitychange). Con 3 intentos, alguien que abre la app, ve la pantalla
+  // atorada y la cierra frustrado —en vez de dejarla abierta 15 minutos— nunca junta
+  // los 3 chequeos y se queda esperando para siempre un aviso que no llega. Con 1 intento
+  // sigue sin interrumpir un formulario normal a medio llenar (nadie tarda 5 min en elegir
+  // 2 selects y escribir una línea), pero corta a un tercio el peor caso de espera.
+  if (document.querySelector('.overlay.open')){
+    _verBloqueos++;
+    if (_verBloqueos < 1) return;
+  } else {
+    _verBloqueos = 0;
+  }
   _verAvisado = true;
   sesTarjeta('🆕', 'Hay una versión nueva', 'Mejoramos Bio-centralis. Actualiza para usar lo más reciente; tus datos no se pierden.', [
     { t:'Actualizar ahora', primary:true, f: () => { const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.toString()); } },
@@ -6367,16 +6396,30 @@ async function cargarPerfilYActivarSesion(){
   await verificarPasswordForzado();
   await actualizarIconoPasswordSidebar();
 
-  if (!profile.cuestionario_completado) await abrirCuestionarioBienvenida();
+  // 15-dic-2026: este cuestionario ya se rompió una vez por un bug inesperado (ver nota
+  // abajo) y dejó a varias personas atoradas sin poder usar la app. Para que un futuro
+  // error en ESTA pantalla nunca vuelva a bloquear el resto del login, se envuelve en
+  // try/catch: si algo truena aquí, se manda a Sentry para enterarnos, pero el resto de
+  // la sesión (que ya quedó completamente lista arriba) sigue funcionando con normalidad.
+  if (!profile.cuestionario_completado){
+    try { await abrirCuestionarioBienvenida(profile); }
+    catch(e){ Sentry.captureException(e); toast('No se pudo abrir el formulario de bienvenida. Puedes seguir usando la app; avísale a soporte.','error'); }
+  }
 }
 
-async function abrirCuestionarioBienvenida(){
-  const { data: areas } = await sb.from('areas').select('*').order('nombre');
-  const { data: bionaves } = await sb.from('bio_naves').select('*').order('nombre');
-  const areaSel = document.getElementById('bv-area');
-  const bnSel = document.getElementById('bv-bionave');
-  areaSel.innerHTML = '<option value="">— Seleccionar —</option>' + (areas||[]).map(a=>`<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
-  bnSel.innerHTML = '<option value="">— Seleccionar —</option>' + (bionaves||[]).map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
+// 15-dic-2026 — BUG CONFIRMADO reportado por Marco (Samia y "Eli" atoradas en esta
+// pantalla, sin poder avanzar): esta función leía "profile.rama", pero "profile" NUNCA
+// existió aquí — es una constante local de cargarPerfilYActivarSesion() (la función de
+// arriba), y abrirCuestionarioBienvenida() es una función DISTINTA, declarada aparte:
+// no comparte ese "profile", lo cual rompía con "ReferenceError: profile is not defined"
+// en cuanto se ejecutaba esta línea (lo comprobé aparte en Node para confirmarlo). Por
+// qué nadie lo notó antes: este cuestionario solo se dispara para una cuenta creada
+// DIRECTAMENTE (sin pasar por una solicitud, que ya pregunta esto por su cuenta) y que
+// nunca lo contestó — Samia/Eli parecen ser de las primeras cuentas en pasar por esta
+// ruta, así que fue la primera vez que el error se topó con alguien real. Fix: en vez de
+// depender de una variable que no existe en este alcance, el perfil se recibe como
+// parámetro desde quien sí lo tiene (cargarPerfilYActivarSesion).
+async function abrirCuestionarioBienvenida(profile){
   // Ramas administrativas: solo se preguntan aquí si esta cuenta se creó directamente (sin solicitud previa) y nunca las contestó
   const ramasWrap = document.getElementById('bv-ramas-wrap');
   if (!profile.rama){
@@ -6385,6 +6428,50 @@ async function abrirCuestionarioBienvenida(){
     solActualizarZona('bv');
   } else ramasWrap.style.display = 'none';
   openModal('modal-bienvenida');
+  await cargarCatalogosBienvenida();
+}
+
+// 15-dic-2026 — BUG reportado por Marco (Samia y "Eli" se quedaban atoradas en este
+// cuestionario: los selects de Área y Bio-Nave no mostraban ninguna opción y, como
+// este modal no tiene botón para cerrarlo, se quedaban sin poder usar la app).
+// Causa: el código original pedía 'areas'/'bio_naves' UNA sola vez, sin checar si
+// la consulta falló o volvió vacía (p.ej. por una conexión móvil lenta justo al
+// iniciar sesión) — y como no había ningún aviso ni forma de reintentar, un select
+// vacío se quedaba vacío para siempre y la persona no podía completar el formulario
+// ni salir de él. Fix: función aparte, reintentable, que muestra "Cargando…" mientras
+// pide los datos, reintenta sola hasta 3 veces si algo sale mal o vuelve vacío, y si
+// aun así falla, deja un aviso con un enlace "Reintentar" en vez de selects mudos.
+async function cargarCatalogosBienvenida(intento){
+  intento = intento || 1;
+  const areaSel = document.getElementById('bv-area');
+  const bnSel = document.getElementById('bv-bionave');
+  const err = document.getElementById('err-bienvenida');
+  areaSel.innerHTML = '<option value="">Cargando…</option>';
+  bnSel.innerHTML = '<option value="">Cargando…</option>';
+  err.classList.remove('show');
+  let areas, bionaves, huboError = false;
+  try {
+    const [ra, rb] = await Promise.all([
+      sb.from('areas').select('*').order('nombre'),
+      sb.from('bio_naves').select('*').order('nombre')
+    ]);
+    areas = ra.data; bionaves = rb.data;
+    huboError = !!ra.error || !!rb.error;
+  } catch(e){ huboError = true; }
+  const vacio = huboError || !areas || !areas.length || !bionaves || !bionaves.length;
+  if (vacio && intento < 3){
+    await new Promise(r => setTimeout(r, 900));
+    return cargarCatalogosBienvenida(intento + 1);
+  }
+  if (vacio){
+    areaSel.innerHTML = '<option value="">— No se pudo cargar —</option>';
+    bnSel.innerHTML = '<option value="">— No se pudo cargar —</option>';
+    err.innerHTML = 'No se pudieron cargar las opciones (revisa tu conexión a internet). <a href="#" onclick="cargarCatalogosBienvenida();return false" style="color:inherit;text-decoration:underline;font-weight:800">Reintentar</a>';
+    err.classList.add('show');
+    return;
+  }
+  areaSel.innerHTML = '<option value="">— Seleccionar —</option>' + areas.map(a=>`<option value="${a.id}">${esc(a.nombre)}</option>`).join('');
+  bnSel.innerHTML = '<option value="">— Seleccionar —</option>' + bionaves.map(b=>`<option value="${b.id}">${esc(b.nombre)}</option>`).join('');
 }
 
 async function guardarCuestionarioBienvenida(){
@@ -6690,12 +6777,24 @@ async function guardarPermisosModuloDesdeGrid(userId){
   }
 }
 
+// 15-dic-2026 — BUG reportado por Marco: la pantalla de "Bienvenida" (cuestionario de
+// Área/Bio-Nave/Funciones) es solo para cuentas NUEVAS que nunca se han configurado —
+// pero le seguía saliendo a la cuenta de su papá aunque Área y Bio-Nave YA estaban
+// asignadas. La causa: cuando Dirección edita el perfil de alguien aquí (Personal →
+// Editar perfil) y le pone Área/Bio-Nave a mano, este guardado nunca marcaba
+// "cuestionario_completado", así que la cuenta seguía contando como "nueva sin
+// contestar" aunque ya tuviera los datos — y en el siguiente login le volvía a salir
+// el cuestionario (vacío, sin ni siquiera traer lo que ya tenía guardado). Fix: si
+// aquí se le asignan Área Y Bio-Nave a la cuenta, se da por completado el cuestionario
+// — ya cumplió el propósito de ese paso (que la cuenta quede configurada), sin
+// importar si fue la propia persona o Dirección quien lo llenó.
 async function guardarEdicionPerfil(){
   if (!_epUsuarioId) return;
   const role = document.getElementById('ep-role').value;
   const area_id = document.getElementById('ep-area').value || null;
   const bio_nave_id = document.getElementById('ep-bionave').value || null;
-  const { error } = await sb.from('profiles').update({ role, area_id, bio_nave_id, ...leerCamposRol('ep') }).eq('id', _epUsuarioId);
+  const cuestionario_completado = (area_id && bio_nave_id) ? true : undefined;
+  const { error } = await sb.from('profiles').update({ role, area_id, bio_nave_id, ...(cuestionario_completado ? { cuestionario_completado } : {}), ...leerCamposRol('ep') }).eq('id', _epUsuarioId);
   if (error){ document.getElementById('err-ep').textContent = error.message; document.getElementById('err-ep').classList.add('show'); return; }
   if (document.getElementById('ep-permisos-modulo-wrap').style.display !== 'none'){
     try { await guardarPermisosModuloDesdeGrid(_epUsuarioId); }
