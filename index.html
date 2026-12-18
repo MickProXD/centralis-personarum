@@ -14543,24 +14543,33 @@ async function marcarAtendidoHallazgo(id){
   renderBandeja();
 }
 
-function abrirCerrarHallazgo(id){
+async function abrirCerrarHallazgo(id){
   const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
   const esChoque = h.origen === 'camara' && h.es_choque;
+  let folio = '';
+  if (!esChoque){
+    const { data, error } = await sb.rpc('monitoreo_generar_folio_evidencia', { p_hallazgo_id: id });
+    if (error) return toast('No se pudo generar el folio: ' + error.message, 'error');
+    folio = data;
+  }
   const cuerpo = `
     ${finArea(esChoque ? 'Nota (ej. dónde quedó guardado el video) *' : 'Nota de cierre *', 'ch-nota', '')}
-    ${finCampo(esChoque ? 'Referencia del video/clip' : 'Evidencia — folio o número (opcional)', 'ch-evidencia', 'text', '')}
+    ${esChoque ? finCampo('Referencia del video/clip', 'ch-evidencia', 'text', '') :
+      `<label class="form-lbl">Folio de evidencia (automático)</label><input class="form-input" id="ch-folio" type="text" value="${esc(folio)}" readonly disabled style="margin-bottom:10px;opacity:.75;font-weight:700;letter-spacing:.5px">`}
     ${esChoque ? '' : '<label class="form-lbl">Fotos de evidencia (opcional, máx. 3 — JPG/PNG/WebP)</label><input class="form-input" type="file" id="ch-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">'}`;
   finModal(esChoque ? 'Guardar evidencia y cerrar' : (h.origen==='mantenimiento' ? 'Marcar como resuelto' : 'Cerrar hallazgo'),
-    cuerpo, () => guardarCerrarHallazgo(id), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
+    cuerpo, () => guardarCerrarHallazgo(id, folio), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
 }
-async function guardarCerrarHallazgo(id){
+async function guardarCerrarHallazgo(id, folio){
   const nota = fv('ch-nota').trim(); if (!nota) return finErr('Captura una nota de cierre');
-  const evid = fv('ch-evidencia').trim();
+  const refVideo = document.getElementById('ch-evidencia');
   const inputFotos = document.getElementById('ch-fotos');
   const files = inputFotos ? [...(inputFotos.files || [])] : [];
   if (files.length > 3) return finErr('Máximo 3 fotos');
   for (const f of files) if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return finErr('Las fotos deben ser JPG, PNG o WebP');
-  const evidencia = evid ? [evid] : [];
+  // Evidencia: si es choque, la referencia de video escrita a mano; si no, el folio automático
+  // (MAINT/INSUR/EMER-###-##X, generado al abrir el modal) seguido de las fotos que se suban.
+  const evidencia = refVideo ? (fv('ch-evidencia').trim() ? [fv('ch-evidencia').trim()] : []) : (folio ? [folio] : []);
   const paths = [];
   try {
     for (let i = 0; i < files.length; i++){
@@ -14580,12 +14589,12 @@ async function guardarCerrarHallazgo(id){
     estado: 'cerrado', nota_cierre: nota, evidencia
   }).eq('id', id);
   if (error){ if (paths.length) await sb.storage.from('monitoreo').remove(paths); return finErr(error.message); }
-  await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}`, 'g');
-  toast('Hallazgo cerrado', 'success');
+  await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}${folio ? ' · Folio ' + folio : ''}`, 'g');
+  toast('Hallazgo cerrado' + (folio ? ' · Folio ' + folio : ''), 'success');
   renderBandeja();
 }
 /* Una entrada de evidencia es una foto si trae ruta de Storage (userId/hallazgoId/archivo.jpg);
-   si no, es el folio/número que la persona tecleó a mano. */
+   si no, es el folio automático (MAINT/INSUR/EMER-###-##X) o, en choques, la referencia de video. */
 const bandEvidenciaEsFoto = e => /^[0-9a-f-]+\/[0-9a-f-]+\/.+\.(jpe?g|png|webp)$/i.test(e);
 async function bandVerFotoEvidencia(path){
   try { window.open(await urlFirmadaStorage('monitoreo', path, 120), '_blank'); }
