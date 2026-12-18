@@ -16353,15 +16353,20 @@ async function renderMantenimiento(){
   const cont = document.getElementById('mant-body'); if (!cont) return;
   const ger = mantEsGerencia();
   if (ger){ try { await sb.rpc('mant_aplicar_vencidos'); } catch(e){} }
-  const [inf, uni, lav, sol, cie] = await Promise.all([
+  const [inf, uni, lav, sol, cie, reg] = await Promise.all([
     sb.from('mant_informes').select('*').order('created_at', { ascending:false }).limit(300),
     sb.from('unidades').select('id,bak,chofer_id').order('bak'),
     sb.from('lavados_programados').select('*').order('fecha_programada', { ascending:false }).limit(300),
     sb.from('solicitudes_op').select('*').in('tipo', MANT_SOL_TIPOS.map(t => t[0])).order('created_at', { ascending:false }).limit(200),
-    sb.from('mant_cierres').select('*').order('created_at', { ascending:false }).limit(300)
+    sb.from('mant_cierres').select('*').order('created_at', { ascending:false }).limit(300),
+    // 18-dic-2026 — Registro de mantenimiento (pedido de Marco): registro directo de un trabajo
+    // YA REALIZADO (unidad, qué se hizo, material usado, fotos), sin el flujo de aprobación de
+    // solicitudes_op. Ver mantRegistrar()/mant_registros.
+    sb.from('mant_registros').select('*').order('created_at', { ascending:false }).limit(300)
   ]);
   MANT.cierres = cie.data || [];
   MANT.inf = inf.data || []; MANT.unidades = uni.data || []; MANT.lav = lav.data || []; MANT.sol = (sol.data || []).filter(mantSolFiltro);
+  MANT.reg = reg.data || [];
   await solCargarEtapas(MANT.sol);
   const ids = MANT.inf.map(i => i.id);
   const rs = ids.length ? (await sb.from('mant_respuestas').select('*').in('informe_id', ids)).data : [];
@@ -16430,6 +16435,7 @@ async function mantPrecargarFotos(unidadId){
   MANT.inf.filter(i => !unidadId || i.unidad_id === unidadId).slice(0, 25).forEach(i => (i.fotos || []).slice(0, 4).forEach(p => ps.push(p)));
   MANT.lav.filter(l => !unidadId || l.unidad_id === unidadId).slice(0, unidadId ? 12 : 40).forEach(l => ['foto_llegada', 'foto_lavando', 'foto_lavada'].forEach(k => { if (l[k]) ps.push(l[k]); }));
   Object.values(MANT.resp).flat().forEach(r => (r.fotos || []).slice(0, 4).forEach(p => ps.push(p)));
+  (MANT.reg || []).filter(r => !unidadId || r.unidad_id === unidadId).slice(0, unidadId ? 12 : 40).forEach(r => (r.fotos || []).slice(0, 4).forEach(p => ps.push(p)));
   await Promise.all([...new Set(ps)].map(p => avBlob('mant', p)));
 }
 const mantUni = id => (MANT.unidades.find(u => u.id === id) || {}).bak || '—';
@@ -16660,7 +16666,7 @@ function mantListaUnidades(){
   cont.innerHTML = mantTabsHtml() + `
     <div class="panel" style="padding:12px 16px;margin-bottom:12px;font-size:12px;color:var(--text2)">Cada unidad concentra su checklist diario, lavados y solicitudes. Toca una unidad para ver el detalle y la evidencia. Falla crítica: <strong>4 horas</strong> · requiere atención: <strong>24 horas</strong>. Sin respuesta con evidencia en plazo, baja el score de la gerencia operativa y del administrativo operativo.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">${chip(conFalla, 'Unidades con falla sin responder', '#d64545')}${chip(sinCk, 'Sin checklist hoy', '#e0a100')}${chip(lavInc, 'Lavados incumplidos', '#d64545')}${chip(porRev.length, 'Lavados por revisar (check)', '#e0a100')}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${currentUser.role === 'mantenimiento' ? '' : '<button class="btn primary" onclick="lavProgramar()">Programar lavado</button><button class="btn" onclick="lavProgramarTolva()">Lavado de tolva</button><button class="btn" onclick="tolvasAbrir()">Tolvas</button><button class="btn" onclick="mantSolicitar()">Solicitar mantenimiento</button>'}<button class="btn" onclick="mantBitacoraAbrir()">Bitácora</button><button class="btn" onclick="mantTalleresAbrir()">Talleres externos</button>${mantPuedeLlenar() ? '<button class="btn" onclick="mantNuevo()">Llenar mi checklist</button>' : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${currentUser.role === 'mantenimiento' ? '' : '<button class="btn primary" onclick="lavProgramar()">Programar lavado</button><button class="btn" onclick="lavProgramarTolva()">Lavado de tolva</button><button class="btn" onclick="tolvasAbrir()">Tolvas</button><button class="btn" onclick="mantSolicitar()">Solicitar mantenimiento</button>'}${puedePreventivo() ? '<button class="btn" onclick="mantRegistrar()">Registrar mantenimiento</button>' : ''}<button class="btn" onclick="mantBitacoraAbrir()">Bitácora</button><button class="btn" onclick="mantTalleresAbrir()">Talleres externos</button>${mantPuedeLlenar() ? '<button class="btn" onclick="mantNuevo()">Llenar mi checklist</button>' : ''}</div>
     ${porRev.length ? mantTitulo(`Lavados por revisar <span class="tag a">${porRev.length}</span>`) + `<div style="display:flex;flex-direction:column;gap:10px">${porRev.map(l => mantTarjetaLavado(l, gerOk)).join('')}</div>` : ''}
     ${tolLav.length ? mantTitulo('Lavados de tolvas') + `<div style="display:flex;flex-direction:column;gap:10px">${tolLav.map(l => mantTarjetaLavado(l, gerOk)).join('')}</div>` : ''}
     ${mantTitulo('Unidades' + (q ? ` <span style="font-weight:400;color:var(--text3);font-size:11px">(${estF.length} de ${est.length})</span>` : ''))}
@@ -16683,14 +16689,16 @@ function mantDetalleUnidad(){
   const srow = document.getElementById('mant-uni-search-row'); if (srow) srow.style.display = 'none';
   const e = mantEstadoUnidad(u);
   const inf = MANT.inf.filter(i => i.unidad_id === u.id).slice(0, 15), lav = MANT.lav.filter(l => l.unidad_id === u.id).slice(0, 10), sol = MANT.sol.filter(s => s.unidad_id === u.id).slice(0, 10);
+  const reg = (MANT.reg || []).filter(r => r.unidad_id === u.id).slice(0, 10);
   cont.innerHTML = mantTabsHtml() + `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sm" onclick="mantVolver()">← Unidades</button>
       <div style="font-family:var(--head);font-weight:900;font-size:17px">${esc(u.bak)}</div><span style="font-size:12px;color:var(--text3)">Chofer: ${esc(e.chofer)}</span>
-      <button class="btn sm" style="margin-left:auto" onclick="mantBitacoraAbrir('${esc(u.id)}')">Bitácora</button>${currentUser.role === 'mantenimiento' ? '' : `<button class="btn sm primary" onclick="lavProgramar('${esc(u.id)}')">Programar lavado</button>`}</div>
+      <button class="btn sm" style="margin-left:auto" onclick="mantBitacoraAbrir('${esc(u.id)}')">Bitácora</button>${puedePreventivo() ? `<button class="btn sm" onclick="mantRegistrar('${esc(u.id)}')">Registrar mantenimiento</button>` : ''}${currentUser.role === 'mantenimiento' ? '' : `<button class="btn sm primary" onclick="lavProgramar('${esc(u.id)}')">Programar lavado</button>`}</div>
     ${mantTitulo('Checklists')}<div style="display:flex;flex-direction:column;gap:10px">${inf.map(i => mantTarjetaInforme(i, true)).join('') || '<div class="empty-sub" style="padding:14px">Sin checklists todavía.</div>'}</div>
     ${mantTitulo('Cierres de día')}<div style="display:flex;flex-direction:column;gap:6px">${mantCierresUnidadHtml(u.id)}</div>
     ${mantTitulo('Lavados y evidencia')}<div style="display:flex;flex-direction:column;gap:10px">${lav.map(l => mantTarjetaLavado(l, true)).join('') || '<div class="empty-sub" style="padding:14px">Sin lavados programados.</div>'}</div>
-    ${mantTitulo('Solicitudes de mantenimiento')}<div style="display:flex;flex-direction:column;gap:8px">${sol.map(mantFilaSolicitud).join('') || '<div class="empty-sub" style="padding:14px">Sin solicitudes.</div>'}</div>`;
+    ${mantTitulo('Solicitudes de mantenimiento')}<div style="display:flex;flex-direction:column;gap:8px">${sol.map(mantFilaSolicitud).join('') || '<div class="empty-sub" style="padding:14px">Sin solicitudes.</div>'}</div>
+    ${mantTitulo('Registros de mantenimiento')}<div style="display:flex;flex-direction:column;gap:8px">${reg.map(mantTarjetaRegistro).join('') || '<div class="empty-sub" style="padding:14px">Sin registros todavía.</div>'}</div>`;
 }
 
 /* ── Bitácora de mantenimiento: por unidad o de toda la flota, con evidencia (PDF para imprimir o CSV) ── */
@@ -16722,10 +16730,14 @@ async function mantBitacoraGenerar(){
   // pero no había ningún informe que la mostrara junto con el resto del historial de la
   // unidad. Se agrega aquí esa fuente para cerrar ese hueco.
   let qp = sb.from('bg_preventivo_historial').select('*').eq('tipo', 'servicio').gte('fecha', ini).lte('fecha', fin).order('fecha').limit(1000);
-  if (uni){ qs = qs.eq('unidad_id', uni); qi = qi.eq('unidad_id', uni); ql = ql.eq('unidad_id', uni); qp = qp.eq('unidad_id', uni); }
-  const [rs, ri, rl, rp] = await Promise.all([qs, qi, ql, qp]);
-  if (rs.error || ri.error || rl.error || rp.error) return finErr('No se pudo reunir la información');
-  const sols = rs.data || [], infs = ri.data || [], lavs = rl.data || [], prevs = rp.data || [];
+  // 18-dic-2026 — Registro de mantenimiento (pedido de Marco): entradas directas de trabajo
+  // YA REALIZADO (unidad, qué se hizo, material, fotos), sin flujo de aprobación. Se incluyen
+  // aquí junto con el resto, mismo patrón que bg_preventivo_historial arriba.
+  let qr = sb.from('mant_registros').select('*').gte('fecha', ini).lte('fecha', fin).order('fecha').limit(1000);
+  if (uni){ qs = qs.eq('unidad_id', uni); qi = qi.eq('unidad_id', uni); ql = ql.eq('unidad_id', uni); qp = qp.eq('unidad_id', uni); qr = qr.eq('unidad_id', uni); }
+  const [rs, ri, rl, rp, rreg] = await Promise.all([qs, qi, ql, qp, qr]);
+  if (rs.error || ri.error || rl.error || rp.error || rreg.error) return finErr('No se pudo reunir la información');
+  const sols = rs.data || [], infs = ri.data || [], lavs = rl.data || [], prevs = rp.data || [], regs = rreg.data || [];
   const [ets, resp, regPerfiles] = await Promise.all([
     porLotes('solicitud_etapas', 'solicitud_id', sols.map(x => x.id)),
     porLotes('mant_respuestas', 'informe_id', infs.map(x => x.id)),
@@ -16742,6 +16754,7 @@ async function mantBitacoraGenerar(){
   lavs.forEach(x => ent.push({ t:'Lavado', u:x.unidad_id, f:x.completado_en || (x.fecha_programada + 'T12:00:00-06:00'), titulo:x.tolva_id ? 'Lavado de tolva ' + (x.tolva_numero || '') + ' entregado' : 'Lavado entregado', quien:x.tolva_id ? (x.chofer_nombre || '') : '', det:x.notas || '', estado:x.revision_estado === 'aprobado' ? 'Completado (con check)' : 'Completado (por revisar)', cierre:x.completado_en || '', sub:[], fotos:['foto_llegada', 'foto_lavando', 'foto_lavada'].map(k => x[k]).filter(Boolean), b:'mant' }));
   prevs.forEach(x => { const datos = [x.km != null ? `Km: ${x.km}` : '', x.hrs != null ? `Hrs. motor: ${x.hrs}` : ''].filter(Boolean).join(' · ');
     ent.push({ t:'Preventivo', u:x.unidad_id, f:x.fecha + 'T12:00:00-06:00', titulo:'Servicio preventivo realizado', quien:nomReg[x.registrado_por] || '', det:(datos + (x.notas ? (datos?' · ':'') + x.notas : '')).trim(), estado:'Completado', cierre:'', sub:[], fotos:x.evidencia_paths || [], b:'mant' }); });
+  regs.forEach(x => ent.push({ t:'Registro', u:x.unidad_id, f:x.fecha + 'T12:00:00-06:00', titulo:'Mantenimiento correctivo registrado', quien:x.registrado_por_nombre || '', det:(x.detalle || '') + (x.material ? ' · Material utilizado: ' + x.material : ''), estado:'Completado', cierre:'', sub:[], fotos:x.fotos || [], b:'mant' }));
   if (!ent.length) return finErr('No hay registros de mantenimiento en ese periodo');
   ent.sort((a, b) => (mantUni(a.u) + '').localeCompare(mantUni(b.u) + '', 'es', { numeric:true }) || a.f.localeCompare(b.f));
   const nom = uni ? mantUni(uni) : 'Toda la flota', fch = v => v ? opFechaHora(v) : '';
@@ -16761,7 +16774,7 @@ async function mantBitacoraGenerar(){
   const porUni = {}; ent.forEach(e => { (porUni[e.u] = porUni[e.u] || []).push(e); });
   const cuerpo = Object.entries(porUni).map(([u, lista]) => `<h2>${esc(mantUni(u))}</h2>` + lista.map(e => `<div class="reg">
       <div class="cab"><span class="tp">${esc(e.t)}</span> <strong>${esc(e.titulo)}</strong> <span class="est">${esc(e.estado)}</span><span class="fh">${esc(fch(e.f))}</span></div>
-      ${e.quien ? `<div class="mu">${esc(e.t === 'Solicitud' ? 'Solicitó' : 'Reportó')}: ${esc(e.quien)}</div>` : ''}
+      ${e.quien ? `<div class="mu">${esc(e.t === 'Solicitud' ? 'Solicitó' : e.t === 'Registro' || e.t === 'Preventivo' ? 'Registró' : 'Reportó')}: ${esc(e.quien)}</div>` : ''}
       ${e.det ? `<div class="tx">${esc(e.det)}</div>` : ''}
       ${img(e.b, e.fotos) ? `<div class="fo">${img(e.b, e.fotos)}</div>` : ''}
       ${e.sub.map(s => `<div class="sub"><strong>${esc(s.t)}</strong> · ${esc(s.por)} · ${esc(fch(s.f))}${s.nota ? `<div class="tx">${esc(s.nota)}</div>` : ''}${img(s.b, s.fotos) ? `<div class="fo">${img(s.b, s.fotos)}</div>` : ''}</div>`).join('')}
@@ -16896,6 +16909,49 @@ function mantSolicitar(){
       if (error){ if (paths.length) await sb.storage.from('solicitudes').remove(paths); return finErr(error.message); }
       toast('Solicitud enviada', 'success'); renderMantenimiento();
     }, 'Enviar solicitud');
+}
+
+// ── Registro de mantenimiento (18-dic-2026, pedido de Marco) ──
+// "Lo mismo que la solicitud de mantenimiento, solo que aquí se registra a qué unidad se le
+// hizo, qué se le hizo, las fotos y el material utilizado". A diferencia de "Solicitar
+// mantenimiento" (una solicitud que alguien más tiene que aprobar y atender), esto es un
+// registro directo de un trabajo YA REALIZADO — lo usa quien hace o supervisa el trabajo
+// (gerencia/Dirección o el rol Mantenimiento), sin flujo de aprobación. Mismo gate que
+// Preventivo (puedePreventivo()/is_preventivo_role() en la base de datos).
+function mantRegistrar(unidadId){
+  if (!puedePreventivo()) return;
+  const lista = MANT.unidades; if (!lista.length){ toast('No hay unidades disponibles', 'error'); return; }
+  finModal('Registrar mantenimiento',
+    finBuscador('Unidad', 'mr-uni', lista.map(u => [u.id, u.bak]), unidadId || '') +
+    finCampo('Fecha', 'mr-fecha', 'date', hoyLocal(), `max="${hoyLocal()}"`) +
+    finArea('¿Qué se le hizo a la unidad?', 'mr-det', '') +
+    finArea('Material utilizado (opcional)', 'mr-mat', '') +
+    `<label class="form-lbl">Fotos de evidencia (opcional)</label><input class="form-input" type="file" id="mr-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">`,
+    async () => {
+      const uni = fv('mr-uni'); if (!uni) return finErr('Elige una unidad');
+      const det = fv('mr-det').trim(); if (det.length < 5) return finErr('Describe qué se le hizo a la unidad');
+      const fecha = fv('mr-fecha') || hoyLocal();
+      const material = fv('mr-mat').trim();
+      const files = [...(document.getElementById('mr-fotos')?.files || [])], ef = opValidarFotos(files, 6); if (ef) return finErr(ef);
+      const rid = crypto.randomUUID();
+      let paths = [];
+      try { paths = files.length ? await opSubirFotos('mant', 'registro/' + rid, files) : []; }
+      catch(e){ return finErr('Error subiendo evidencia: ' + e.message); }
+      const { error } = await sb.from('mant_registros').insert({
+        id: rid, unidad_id: uni, fecha, detalle: det, material: material || null, fotos: paths, registrado_por_nombre: currentUser.name
+      });
+      if (error){ if (paths.length) await sb.storage.from('mant').remove(paths); return finErr(error.message); }
+      toast('Registro de mantenimiento guardado', 'success'); renderMantenimiento();
+    }, 'Guardar registro');
+}
+function mantTarjetaRegistro(r){
+  return `<div class="panel" style="padding:14px;margin-bottom:0;border-left:5px solid #3b82f6">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><span class="tag b">${esc(mantUni(r.unidad_id))}</span>
+      <span style="font-size:10px;color:var(--text3);margin-left:auto">${esc(r.fecha || '')}${r.registrado_por_nombre ? ' · ' + esc(r.registrado_por_nombre) : ''}</span></div>
+    <div style="font-size:13px;white-space:pre-wrap">${esc(r.detalle || '')}</div>
+    ${r.material ? `<div style="font-size:12px;color:var(--text3);margin-top:6px"><strong>Material utilizado:</strong> ${esc(r.material)}</div>` : ''}
+    ${opMiniaturas('mant', r.fotos)}
+  </div>`;
 }
 
 function mantNuevo(){
