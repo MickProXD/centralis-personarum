@@ -2118,8 +2118,18 @@ select.form-input option{background:var(--bg2)}
         <div class="kpi-card mcard g"><div class="mcard-val" id="prev-kpi-aldia">0</div><div class="mcard-lbl">Al día</div></div>
         <div class="kpi-card mcard b"><div class="mcard-lbl">Sin datos / revisar</div><div class="mcard-val" id="prev-kpi-revisar">0</div></div>
       </div>
-      <div class="row" style="margin-bottom:10px" id="prev-agregar-row">
+      <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap" id="prev-agregar-row">
         <button class="btn primary ml" onclick="abrirAgregarPreventivo()">+ Agregar unidad al programa</button>
+      </div>
+      <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
+        <input type="text" class="form-input" id="prev-search" placeholder="🔎 Buscar unidad (BAK, marca, modelo)…" style="flex:1;min-width:200px" oninput="renderPreventivoLista()">
+        <select class="form-input" id="prev-sort" style="max-width:220px" onchange="renderPreventivoLista()">
+          <option value="estado">Ordenar por estado</option>
+          <option value="nombre">Nombre (BAK)</option>
+          <option value="reciente">Mantenimiento más reciente</option>
+          <option value="antiguo">Mantenimiento más antiguo</option>
+          <option value="proximo">Próximo servicio (más cercano)</option>
+        </select>
       </div>
       <div id="prev-body"></div>
     </div>
@@ -15952,6 +15962,7 @@ async function renderPreventivo(){
   grupos.proximo.sort((a,b) => prevDias(a.siguiente) - prevDias(b.siguiente));
   grupos.aldia.sort((a,b) => prevDias(a.siguiente) - prevDias(b.siguiente));
   grupos.revisar.sort((a,b) => PREV.unidades[a.unidad_id].bak.localeCompare(PREV.unidades[b.unidad_id].bak));
+  PREV.grupos = grupos;
 
   const set = (id,n) => { const e = document.getElementById(id); if (e) e.textContent = n; };
   set('prev-kpi-atrasado', grupos.atrasado.length);
@@ -15961,39 +15972,74 @@ async function renderPreventivo(){
 
   const puedeEditar = puedePreventivo();
   const agregarRow = document.getElementById('prev-agregar-row'); if (agregarRow) agregarRow.style.display = puedeEditar ? '' : 'none';
-  const SECCIONES = [
-    ['atrasado', 'Atrasadas', 'r'],
-    ['proximo', 'Próximas (30 días)', 'a'],
-    ['revisar', 'Sin datos suficientes / revisar', 'b'],
-    ['aldia', 'Al día', 'g'],
-  ];
-  const fila = r => {
-    const u = PREV.unidades[r.unidad_id];
-    const dias = prevDias(r.siguiente);
-    const lbl = r.siguiente
-      ? (dias < 0 ? `Atrasado ${Math.abs(dias)} día${Math.abs(dias)===1?'':'s'}` : dias===0 ? 'Hoy' : `En ${dias} día${dias===1?'':'s'}`)
-      : 'Sin fecha calculable';
-    return `<div class="doc-row"${puedeEditar?` style="cursor:pointer" onclick="abrirPreventivo('${r.unidad_id}')"`:''}>
-      <div style="flex:1">
-        <div class="doc-name">${esc(u.bak)} <span style="font-weight:400;color:var(--text3);font-size:11px">${esc(u.marca||'')} ${esc(u.modelo||'')}</span></div>
-        <div class="doc-meta">Próximo: ${r.siguiente ? esc(r.siguiente) : '—'} · ${esc(lbl)}${r.observaciones ? ' · ' + esc(r.observaciones.split('[')[0].trim()) : ''}</div>
-      </div>
-      ${typeof mantPuedeBitacora === 'function' && mantPuedeBitacora() ? `<button class="btn sm" onclick="event.stopPropagation();abrirHistorialPreventivo('${r.unidad_id}')" title="Historial de mantenimiento con evidencia, en ventana nueva">Ver historial</button>` : ''}
-    </div>`;
-  };
-  cont.innerHTML = SECCIONES.map(([key, titulo, tag]) => {
-    const arr = grupos[key];
-    if (!arr.length) return '';
-    return `<div style="margin-bottom:16px">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <span class="tag ${tag}">${arr.length}</span>
-        <span style="font-family:var(--head);font-weight:800;font-size:12px">${titulo}</span>
-      </div>
-      <div class="panel" style="padding:0;overflow:hidden">${arr.map(fila).join('')}</div>
-    </div>`;
-  }).join('') || '<div class="empty" style="padding:24px"><div class="empty-sub">No hay unidades con programa de mantenimiento preventivo cargado</div></div>';
 
+  renderPreventivoLista();
   opBadges();
+}
+
+// Fila de una unidad en la lista de Preventivo — compartida entre la vista agrupada
+// por estado (default) y la vista plana que se usa con los demás criterios de orden
+// (18-dic-2026, pedido de Marco: buscador + orden en la pestaña Preventivo).
+function prevFila(r, puedeEditar){
+  const u = PREV.unidades[r.unidad_id];
+  const dias = prevDias(r.siguiente);
+  const lbl = r.siguiente
+    ? (dias < 0 ? `Atrasado ${Math.abs(dias)} día${Math.abs(dias)===1?'':'s'}` : dias===0 ? 'Hoy' : `En ${dias} día${dias===1?'':'s'}`)
+    : 'Sin fecha calculable';
+  return `<div class="doc-row"${puedeEditar?` style="cursor:pointer" onclick="abrirPreventivo('${r.unidad_id}')"`:''}>
+    <div style="flex:1">
+      <div class="doc-name">${esc(u.bak)} <span style="font-weight:400;color:var(--text3);font-size:11px">${esc(u.marca||'')} ${esc(u.modelo||'')}</span></div>
+      <div class="doc-meta">Próximo: ${r.siguiente ? esc(r.siguiente) : '—'} · ${esc(lbl)}${r.observaciones ? ' · ' + esc(r.observaciones.split('[')[0].trim()) : ''}</div>
+    </div>
+    ${typeof mantPuedeBitacora === 'function' && mantPuedeBitacora() ? `<button class="btn sm" onclick="event.stopPropagation();abrirHistorialPreventivo('${r.unidad_id}')" title="Historial de mantenimiento con evidencia, en ventana nueva">Ver historial</button>` : ''}
+  </div>`;
+}
+
+// Aplica el buscador y el orden elegido sobre PREV.rows/PREV.grupos ya cargados —
+// no vuelve a consultar Supabase, así que responde al instante mientras se escribe
+// o se cambia el criterio de orden.
+function renderPreventivoLista(){
+  const cont = document.getElementById('prev-body'); if (!cont) return;
+  const q = (document.getElementById('prev-search')?.value || '').trim().toLowerCase();
+  const sort = document.getElementById('prev-sort')?.value || 'estado';
+  const puedeEditar = puedePreventivo();
+  const matches = r => {
+    if (!q) return true;
+    const u = PREV.unidades[r.unidad_id]; if (!u) return false;
+    return (u.bak||'').toLowerCase().includes(q) || (u.marca||'').toLowerCase().includes(q) || (u.modelo||'').toLowerCase().includes(q);
+  };
+
+  if (sort === 'estado'){
+    const SECCIONES = [
+      ['atrasado', 'Atrasadas', 'r'],
+      ['proximo', 'Próximas (30 días)', 'a'],
+      ['revisar', 'Sin datos suficientes / revisar', 'b'],
+      ['aldia', 'Al día', 'g'],
+    ];
+    cont.innerHTML = SECCIONES.map(([key, titulo, tag]) => {
+      const arr = (PREV.grupos[key] || []).filter(matches);
+      if (!arr.length) return '';
+      return `<div style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+          <span class="tag ${tag}">${arr.length}</span>
+          <span style="font-family:var(--head);font-weight:800;font-size:12px">${titulo}</span>
+        </div>
+        <div class="panel" style="padding:0;overflow:hidden">${arr.map(r => prevFila(r, puedeEditar)).join('')}</div>
+      </div>`;
+    }).join('') || `<div class="empty" style="padding:24px"><div class="empty-sub">${PREV.rows.length ? 'Sin resultados para esa búsqueda' : 'No hay unidades con programa de mantenimiento preventivo cargado'}</div></div>`;
+    return;
+  }
+
+  const CMP = {
+    nombre: (a,b) => PREV.unidades[a.unidad_id].bak.localeCompare(PREV.unidades[b.unidad_id].bak),
+    reciente: (a,b) => (b.fecha_real || b.ultimo_servicio || '').localeCompare(a.fecha_real || a.ultimo_servicio || ''),
+    antiguo: (a,b) => (a.fecha_real || a.ultimo_servicio || '').localeCompare(b.fecha_real || b.ultimo_servicio || ''),
+    proximo: (a,b) => prevDias(a.siguiente) - prevDias(b.siguiente),
+  };
+  const arr = PREV.rows.filter(matches).sort(CMP[sort] || CMP.nombre);
+  cont.innerHTML = arr.length
+    ? `<div class="panel" style="padding:0;overflow:hidden">${arr.map(r => prevFila(r, puedeEditar)).join('')}</div>`
+    : `<div class="empty" style="padding:24px"><div class="empty-sub">${PREV.rows.length ? 'Sin resultados para esa búsqueda' : 'No hay unidades con programa de mantenimiento preventivo cargado'}</div></div>`;
 }
 
 // Abre el historial de mantenimiento (checklists, fallas con evidencia, lavados y
