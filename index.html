@@ -14411,7 +14411,9 @@ async function verDetalleHallazgo(id){
     cuerpo += row('Cerrado', new Date(h.cerrado_en).toLocaleString('es-MX')) +
       row('Cerrado por', esc(h.cerrado_por_email||'—')) +
       row('Nota de cierre', esc(h.nota_cierre||'—')) +
-      (h.evidencia && h.evidencia.length ? row('Evidencia', esc(h.evidencia.join(', '))) : '');
+      (h.evidencia && h.evidencia.length ? row('Evidencia', h.evidencia.map(e => bandEvidenciaEsFoto(e)
+        ? `<a href="#" onclick="bandVerFotoEvidencia('${e}');return false">📷 Ver foto</a>`
+        : esc(e)).join(' · ')) : '');
   }
   finModal('Detalle · ' + (h.folio||'—'), cuerpo, async()=>true, 'Cerrar');
 }
@@ -14546,22 +14548,48 @@ function abrirCerrarHallazgo(id){
   const esChoque = h.origen === 'camara' && h.es_choque;
   const cuerpo = `
     ${finArea(esChoque ? 'Nota (ej. dónde quedó guardado el video) *' : 'Nota de cierre *', 'ch-nota', '')}
-    ${finCampo(esChoque ? 'Referencia del video/clip' : 'Evidencia (foto, folio o número)', 'ch-evidencia', 'text', '')}`;
+    ${finCampo(esChoque ? 'Referencia del video/clip' : 'Evidencia — folio o número (opcional)', 'ch-evidencia', 'text', '')}
+    ${esChoque ? '' : '<label class="form-lbl">Fotos de evidencia (opcional, máx. 3 — JPG/PNG/WebP)</label><input class="form-input" type="file" id="ch-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">'}`;
   finModal(esChoque ? 'Guardar evidencia y cerrar' : (h.origen==='mantenimiento' ? 'Marcar como resuelto' : 'Cerrar hallazgo'),
     cuerpo, () => guardarCerrarHallazgo(id), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
 }
 async function guardarCerrarHallazgo(id){
   const nota = fv('ch-nota').trim(); if (!nota) return finErr('Captura una nota de cierre');
   const evid = fv('ch-evidencia').trim();
+  const inputFotos = document.getElementById('ch-fotos');
+  const files = inputFotos ? [...(inputFotos.files || [])] : [];
+  if (files.length > 3) return finErr('Máximo 3 fotos');
+  for (const f of files) if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return finErr('Las fotos deben ser JPG, PNG o WebP');
+  const evidencia = evid ? [evid] : [];
+  const paths = [];
+  try {
+    for (let i = 0; i < files.length; i++){
+      const blob = await redimensionarImagen(files[i], 1600, 0.82, false);
+      const p = `${currentUser.userId}/${id}/${Date.now()}-${i + 1}.jpg`;
+      const path = await subirArchivoStorage('monitoreo', p, blob);
+      paths.push(path);
+      evidencia.push(path);
+    }
+  } catch(e){
+    if (paths.length) await sb.storage.from('monitoreo').remove(paths);
+    return finErr('No se pudieron subir las fotos: ' + (e.message || e));
+  }
   // cerrado_en/cerrado_por y el golpe de Score si se vence el trigger los pone antes-de-
   // actualizar (monitoreo_hal_before_upd) — aquí solo mandamos la nota y la evidencia.
   const { error } = await sb.from('monitoreo_hallazgos').update({
-    estado: 'cerrado', nota_cierre: nota, evidencia: evid ? [evid] : []
+    estado: 'cerrado', nota_cierre: nota, evidencia
   }).eq('id', id);
-  if (error) return finErr(error.message);
+  if (error){ if (paths.length) await sb.storage.from('monitoreo').remove(paths); return finErr(error.message); }
   await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}`, 'g');
   toast('Hallazgo cerrado', 'success');
   renderBandeja();
+}
+/* Una entrada de evidencia es una foto si trae ruta de Storage (userId/hallazgoId/archivo.jpg);
+   si no, es el folio/número que la persona tecleó a mano. */
+const bandEvidenciaEsFoto = e => /^[0-9a-f-]+\/[0-9a-f-]+\/.+\.(jpe?g|png|webp)$/i.test(e);
+async function bandVerFotoEvidencia(path){
+  try { window.open(await urlFirmadaStorage('monitoreo', path, 120), '_blank'); }
+  catch(e){ toast('No se pudo abrir la foto: ' + (e.message || e), 'error'); }
 }
 
 // ─── Informe semanal (vive dentro de Auditoría, solo Dirección la ve) ───
