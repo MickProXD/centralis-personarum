@@ -1549,6 +1549,20 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
 
   <!-- DASHBOARD -->
     <div id="page-dashboard" class="page active fadein">
+      <!-- 18-dic-2026 — BUG CONFIRMADO reportado por Marco (pantalla "Sistema listo para
+           configurar" con todo en 0 para una cuenta que SÍ tiene datos reales, sin poder
+           abrir ningún apartado): este div ("dash-empty") es el estado por default del
+           HTML crudo — está visible hasta que el JS decide ocultarlo. cargarDatosSupabase()
+           hace 7 consultas en paralelo (Promise.all) sin try/catch alrededor de la llamada
+           en cargarPerfilYActivarSesion(); si CUALQUIERA de esas consultas falla por un
+           problema de red/sesión pasajero (no un error de permisos normal, que sí se
+           captura con .error y solo lanza un toast — sino un rechazo duro de la promesa),
+           la función entera truena, nunca se llega a nav(paginaInicio()) ni a
+           renderDashboard(), y la persona se queda viendo este estado "listo para
+           configurar" aunque su información exista intacta en la base. Se agrega un panel
+           de error aparte (dash-error) distinto a este, con un botón de reintentar, para
+           que ese tipo de falla nunca más se confunda con "no hay datos". Ver
+           mostrarErrorCargaInicial() y el try/catch en cargarPerfilYActivarSesion(). -->
       <div id="dash-empty" class="panel">
         <div class="empty">
           <svg fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="32" rx="4"/><path d="M14 20h12M20 14v12"/></svg>
@@ -1558,6 +1572,16 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
             <button class="btn primary" onclick="openModal('modal-alta-colab')">Alta colaborador</button>
             <button class="btn" onclick="openModal('modal-alta-unidad')">Registrar unidad</button>
             <button class="btn" onclick="cargarDatosEjemplo()">📦 Cargar datos de ejemplo</button>
+          </div>
+        </div>
+      </div>
+      <div id="dash-error" class="panel" style="display:none">
+        <div class="empty">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M8 6v4M8 12v.5"/><path d="M2 13L8 2l6 11H2z"/></svg>
+          <div class="empty-title">No se pudo cargar tu información</div>
+          <div class="empty-sub">Tu cuenta y tus datos siguen intactos — hubo un problema de conexión al abrir la sesión. Intenta de nuevo.</div>
+          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center">
+            <button class="btn primary" onclick="location.reload()">🔄 Reintentar</button>
           </div>
         </div>
       </div>
@@ -6539,7 +6563,21 @@ async function cargarPerfilYActivarSesion(){
   const sbRol = document.querySelector('.sb-role'); if (sbRol) sbRol.style.display = esDireccionReal() ? '' : 'none';
   const rvv = document.getElementById('sb-role-val'); if (rvv) rvv.textContent = ROLES[currentUser.role]?.label || '';
   cargarDirectorioAvatares(true); iniciarPresencia(); cargarCumpleanos();
-  await cargarDatosSupabase();
+  // 18-dic-2026 — BUG CONFIRMADO reportado por Marco: ver nota junto a #dash-error en el
+  // HTML. Antes, si cargarDatosSupabase() truena (falla dura de red/sesión en cualquiera
+  // de sus 7 consultas en paralelo), esta función entera se detenía aquí sin avisar, y la
+  // persona se quedaba viendo "Sistema listo para configurar" con todo en 0 — aunque su
+  // información siguiera intacta — sin poder abrir ningún apartado ni ver su propio
+  // perfil. Ahora se captura el error, se muestra un panel de "no se pudo cargar" con
+  // botón de reintentar (en vez del panel de "sin datos todavía"), y se corta aquí en vez
+  // de seguir con el resto de la sesión a medio cargar.
+  try {
+    await cargarDatosSupabase();
+  } catch (e) {
+    try { Sentry.captureException(e); } catch(_){}
+    mostrarErrorCargaInicial();
+    return;
+  }
   updateBadges();
   insigniasEvaluar(true);
   nav(paginaInicio(), null);
@@ -9246,11 +9284,22 @@ function ejecutarBusqueda(i){
   r.action();
 }
 
+// 18-dic-2026 — ver nota junto a #dash-error en el HTML: esta función se muestra cuando
+// cargarDatosSupabase() truena de verdad (falla dura de red/sesión, no un simple .error
+// de permisos) para que nunca más se confunda con el estado "sin datos todavía".
+function mostrarErrorCargaInicial(){
+  const de = document.getElementById('dash-empty'); if (de) de.style.display = 'none';
+  const dc = document.getElementById('dash-content'); if (dc) dc.style.display = 'none';
+  const err = document.getElementById('dash-error'); if (err) err.style.display = 'block';
+  toast('No se pudo cargar tu información. Revisa tu conexión e intenta de nuevo.', 'error');
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // DASHBOARD
 // ═══════════════════════════════════════════════════════════════════
 function renderDashboard(){
   try { retosPintarDashboard(); } catch(e){}
+  const errPanel = document.getElementById('dash-error'); if (errPanel) errPanel.style.display = 'none';
   const activos = DB.colaboradores.filter(c=>c.estatus==='activo').length;
   const bajas = DB.colaboradores.filter(c=>c.estatus==='baja').length;
   const rolDash = currentUser.role, esOpDash = rolDash === 'chofer', esRHDash = rolDash === 'rh';
@@ -14444,7 +14493,9 @@ async function verDetalleHallazgo(id){
     cuerpo += row('Cerrado', new Date(h.cerrado_en).toLocaleString('es-MX')) +
       row('Cerrado por', esc(h.cerrado_por_email||'—')) +
       row('Nota de cierre', esc(h.nota_cierre||'—')) +
-      (h.evidencia && h.evidencia.length ? row('Evidencia', esc(h.evidencia.join(', '))) : '');
+      (h.evidencia && h.evidencia.length ? row('Evidencia', h.evidencia.map(e => bandEvidenciaEsFoto(e)
+        ? `<a href="#" onclick="bandVerFotoEvidencia('${e}');return false">📷 Ver foto</a>`
+        : esc(e)).join(' · ')) : '');
   }
   finModal('Detalle · ' + (h.folio||'—'), cuerpo, async()=>true, 'Cerrar');
 }
@@ -14574,27 +14625,62 @@ async function marcarAtendidoHallazgo(id){
   renderBandeja();
 }
 
-function abrirCerrarHallazgo(id){
+async function abrirCerrarHallazgo(id){
   const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
   const esChoque = h.origen === 'camara' && h.es_choque;
+  let folio = '';
+  if (!esChoque){
+    const { data, error } = await sb.rpc('monitoreo_generar_folio_evidencia', { p_hallazgo_id: id });
+    if (error) return toast('No se pudo generar el folio: ' + error.message, 'error');
+    folio = data;
+  }
   const cuerpo = `
     ${finArea(esChoque ? 'Nota (ej. dónde quedó guardado el video) *' : 'Nota de cierre *', 'ch-nota', '')}
-    ${finCampo(esChoque ? 'Referencia del video/clip' : 'Evidencia (foto, folio o número)', 'ch-evidencia', 'text', '')}`;
+    ${esChoque ? finCampo('Referencia del video/clip', 'ch-evidencia', 'text', '') :
+      `<label class="form-lbl">Folio de evidencia (automático)</label><input class="form-input" id="ch-folio" type="text" value="${esc(folio)}" readonly disabled style="margin-bottom:10px;opacity:.75;font-weight:700;letter-spacing:.5px">`}
+    ${esChoque ? '' : '<label class="form-lbl">Fotos de evidencia (opcional, máx. 3 — JPG/PNG/WebP)</label><input class="form-input" type="file" id="ch-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">'}`;
   finModal(esChoque ? 'Guardar evidencia y cerrar' : (h.origen==='mantenimiento' ? 'Marcar como resuelto' : 'Cerrar hallazgo'),
-    cuerpo, () => guardarCerrarHallazgo(id), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
+    cuerpo, () => guardarCerrarHallazgo(id, folio), esChoque ? 'Guardar y cerrar' : (h.origen==='mantenimiento' ? 'Resolver' : 'Cerrar'));
 }
-async function guardarCerrarHallazgo(id){
+async function guardarCerrarHallazgo(id, folio){
   const nota = fv('ch-nota').trim(); if (!nota) return finErr('Captura una nota de cierre');
-  const evid = fv('ch-evidencia').trim();
+  const refVideo = document.getElementById('ch-evidencia');
+  const inputFotos = document.getElementById('ch-fotos');
+  const files = inputFotos ? [...(inputFotos.files || [])] : [];
+  if (files.length > 3) return finErr('Máximo 3 fotos');
+  for (const f of files) if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return finErr('Las fotos deben ser JPG, PNG o WebP');
+  // Evidencia: si es choque, la referencia de video escrita a mano; si no, el folio automático
+  // (MAINT/INSUR/EMER-###-##X, generado al abrir el modal) seguido de las fotos que se suban.
+  const evidencia = refVideo ? (fv('ch-evidencia').trim() ? [fv('ch-evidencia').trim()] : []) : (folio ? [folio] : []);
+  const paths = [];
+  try {
+    for (let i = 0; i < files.length; i++){
+      const blob = await redimensionarImagen(files[i], 1600, 0.82, false);
+      const p = `${currentUser.userId}/${id}/${Date.now()}-${i + 1}.jpg`;
+      const path = await subirArchivoStorage('monitoreo', p, blob);
+      paths.push(path);
+      evidencia.push(path);
+    }
+  } catch(e){
+    if (paths.length) await sb.storage.from('monitoreo').remove(paths);
+    return finErr('No se pudieron subir las fotos: ' + (e.message || e));
+  }
   // cerrado_en/cerrado_por y el golpe de Score si se vence el trigger los pone antes-de-
   // actualizar (monitoreo_hal_before_upd) — aquí solo mandamos la nota y la evidencia.
   const { error } = await sb.from('monitoreo_hallazgos').update({
-    estado: 'cerrado', nota_cierre: nota, evidencia: evid ? [evid] : []
+    estado: 'cerrado', nota_cierre: nota, evidencia
   }).eq('id', id);
-  if (error) return finErr(error.message);
-  await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}`, 'g');
-  toast('Hallazgo cerrado', 'success');
+  if (error){ if (paths.length) await sb.storage.from('monitoreo').remove(paths); return finErr(error.message); }
+  await audit('monitoreo', `Hallazgo cerrado: ${nota.slice(0,80)}${folio ? ' · Folio ' + folio : ''}`, 'g');
+  toast('Hallazgo cerrado' + (folio ? ' · Folio ' + folio : ''), 'success');
   renderBandeja();
+}
+/* Una entrada de evidencia es una foto si trae ruta de Storage (userId/hallazgoId/archivo.jpg);
+   si no, es el folio automático (MAINT/INSUR/EMER-###-##X) o, en choques, la referencia de video. */
+const bandEvidenciaEsFoto = e => /^[0-9a-f-]+\/[0-9a-f-]+\/.+\.(jpe?g|png|webp)$/i.test(e);
+async function bandVerFotoEvidencia(path){
+  try { window.open(await urlFirmadaStorage('monitoreo', path, 120), '_blank'); }
+  catch(e){ toast('No se pudo abrir la foto: ' + (e.message || e), 'error'); }
 }
 
 // ─── Informe semanal (vive dentro de Auditoría, solo Dirección la ve) ───
@@ -14614,6 +14700,11 @@ async function renderInformeMonitoreo(){
   const cerrados = lista.filter(h=>h.estado==='cerrado').length;
   const vencidos = lista.filter(bandVencido).length;
   const notificadosShe = lista.filter(h=>h.estado==='notificado').length;
+  // Misma clasificación que el folio de evidencia (determinante → SHE/Mantenimiento/Operación),
+  // para que este informe refleje seguridad, mantenimiento y operación cada uno por su lado.
+  const BAND_DET_SECCION = { seguridad:'SHE', mantenimiento:'Mantenimiento', manejo:'Operación' };
+  const porDeterminante = {};
+  Object.keys(BAND_DET_LBL).forEach(k => porDeterminante[k] = lista.filter(h=>h.determinante===k).length);
 
   const tile = (lbl, v, cls) => `<div class="mcard ${cls||''}" style="margin:0"><div class="mcard-lbl">${lbl}</div><div class="mcard-val">${v}</div></div>`;
   cont.innerHTML = `<div class="metrics c4" style="margin-bottom:0">
@@ -14624,6 +14715,9 @@ async function renderInformeMonitoreo(){
     </div>
     <div style="margin-top:10px;font-size:11px;color:var(--text2)">
       Por origen: ${Object.entries(porOrigen).map(([k,v])=>`${BAND_ORIGEN_LBL[k]}: <strong>${v}</strong>`).join(' · ')}
+    </div>
+    <div style="margin-top:4px;font-size:11px;color:var(--text2)">
+      Por sección (${Object.entries(BAND_DET_SECCION).map(([k,s])=>`${s}=${BAND_DET_LBL[k]}`).join(', ')}): ${Object.entries(porDeterminante).map(([k,v])=>`${BAND_DET_SECCION[k]}: <strong>${v}</strong>`).join(' · ')}
     </div>`;
 }
 
@@ -20194,7 +20288,13 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   cargar();
   restaurarSubgrupos();
   // Portal de acceso real: nada se renderiza hasta autenticar contra Supabase.
-  await initAuth();
+  // 18-dic-2026: red de seguridad adicional (ver cargarPerfilYActivarSesion) por si algo
+  // truena ANTES de llegar siquiera a la carga de datos (ej. sb.auth.getSession()).
+  try { await initAuth(); }
+  catch(e){
+    try { Sentry.captureException(e); } catch(_){}
+    try { toast('No se pudo iniciar la aplicación. Recarga la página.', 'error'); } catch(_){}
+  }
   const fechaBaja = document.getElementById('baja-fecha');
   if (fechaBaja) fechaBaja.value = new Date().toISOString().split('T')[0];
   // Atajos teclado
