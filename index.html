@@ -1492,7 +1492,7 @@ select.form-input option{background:var(--bg2)}
         <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 11 11"><path d="M5.5 1v6M3 5l2.5 2.5L8 5"/><path d="M2 9h7"/></svg>
         Respaldo
       </button>
-      <button class="btn primary" data-min-role="supervisor" onclick="openModal('modal-alta-colab')">
+      <button class="btn primary" data-min-role="supervisor" onclick="abrirAltaColab()">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>
         Alta colaborador
       </button>
@@ -1561,7 +1561,7 @@ select.form-input option{background:var(--bg2)}
           <div class="empty-title">Sistema listo para configurar</div>
           <div class="empty-sub">Da de alta colaboradores y unidades para que el dashboard comience a mostrar métricas, alertas y el estado de la operación en tiempo real.</div>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center">
-            <button class="btn primary" onclick="openModal('modal-alta-colab')">Alta colaborador</button>
+            <button class="btn primary" onclick="abrirAltaColab()">Alta colaborador</button>
             <button class="btn" onclick="openModal('modal-alta-unidad')">Registrar unidad</button>
             <button class="btn" onclick="cargarDatosEjemplo()">📦 Cargar datos de ejemplo</button>
           </div>
@@ -1756,7 +1756,7 @@ select.form-input option{background:var(--bg2)}
         <select id="filter-site" onchange="renderColab()" style="padding:8px 12px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);color:var(--text2);font-family:var(--head);font-size:11px;font-weight:700;outline:none"><option value="">Todas las sedes</option></select>
         <div id="colab-vista-toggle"></div>
         <div class="ml" style="display:flex;gap:8px">
-          <button class="btn primary" data-min-role="supervisor" onclick="openModal('modal-alta-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta colaborador</button>
+          <button class="btn primary" data-min-role="supervisor" onclick="abrirAltaColab()"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 11 11"><path d="M5.5 1v9M2 5.5h7"/></svg>Alta colaborador</button>
           <button class="btn danger" data-min-role="admin" onclick="openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 11 11"><path d="M2 9l7-7M9 9L2 2"/></svg>Baja colaborador</button>
           <button class="btn danger btn-sol-baja" style="display:none" onclick="solicitarBajaRH()">Solicitar baja a RH</button>
         </div>
@@ -9636,8 +9636,25 @@ async function editarSiteActual(){
   openModal('modal-site');
 }
 
-function altaColabEnSite(){
+// 18-dic-2026 — BUG CONFIRMADO reportado por Marco (un colaborador de prueba "vbnhg"
+// quedó con "Ingreso 2025-04-07", una fecha real que claramente no tecleó él): el botón
+// "+ Alta colaborador" llamaba openModal('modal-alta-colab') directo, sin limpiar nunca
+// el formulario — ese mismo modal lo usa también editarColab() para EDITAR. Si antes se
+// abrió "Editar" de alguien (aunque se haya cancelado sin guardar) y luego se abre
+// "+ Alta colaborador", el formulario conservaba los datos de esa edición anterior
+// (incluida la fecha de ingreso) porque limpiarFormColab() solo se llama DESPUÉS de
+// guardar con éxito, nunca al abrir. Más grave aún: editingColabId también se quedaba
+// apuntando al colaborador real editado — si esos campos no se sobrescriben todos a mano,
+// el guardado podía actualizar a esa persona real en vez de crear una nueva. Esta función
+// centraliza la apertura de "Alta colaborador" y SIEMPRE arranca en limpio.
+function abrirAltaColab(){
+  editingColabId = null;
+  limpiarFormColab();
+  const t = document.getElementById('modal-colab-title'); if (t) t.textContent = 'Alta colaborador';
   openModal('modal-alta-colab');
+}
+function altaColabEnSite(){
+  abrirAltaColab();
   setTimeout(()=>{ const sel=document.getElementById('ac-site'); if(sel) sel.value = String(currentSiteId); }, 60);
 }
 
@@ -16590,19 +16607,34 @@ async function mantBitacoraGenerar(){
   let qs = sb.from('solicitudes_op').select('*').in('tipo', tipos).eq('estatus', 'aprobada').gte('created_at', ini + 'T00:00:00-06:00').lte('created_at', fin + 'T23:59:59-06:00').order('created_at').limit(1000);
   let qi = sb.from('mant_informes').select('*').neq('nivel', 'ok').gte('fecha', ini).lte('fecha', fin).order('created_at').limit(1000);
   let ql = sb.from('lavados_programados').select('*').eq('estado', 'completado').gte('fecha_programada', ini).lte('fecha_programada', fin).order('fecha_programada').limit(1000);
-  if (uni){ qs = qs.eq('unidad_id', uni); qi = qi.eq('unidad_id', uni); ql = ql.eq('unidad_id', uni); }
-  const [rs, ri, rl] = await Promise.all([qs, qi, ql]);
-  if (rs.error || ri.error || rl.error) return finErr('No se pudo reunir la información');
-  const sols = rs.data || [], infs = ri.data || [], lavs = rl.data || [];
-  const [ets, resp] = await Promise.all([porLotes('solicitud_etapas', 'solicitud_id', sols.map(x => x.id)), porLotes('mant_respuestas', 'informe_id', infs.map(x => x.id))]);
+  // 18-dic-2026 — BUG CONFIRMADO reportado por Marco (preguntó dónde ver los reportes de
+  // mantenimiento preventivo con su evidencia, y no los encontraba): esta Bitácora era el
+  // único informe consolidado de mantenimiento con evidencia, pero NUNCA incluía los
+  // servicios preventivos realizados (bg_preventivo_historial) — solo solicitudes, fallas
+  // y lavados. La evidencia de cada preventivo SÍ se guardaba bien (guardarPreventivo()),
+  // pero no había ningún informe que la mostrara junto con el resto del historial de la
+  // unidad. Se agrega aquí esa fuente para cerrar ese hueco.
+  let qp = sb.from('bg_preventivo_historial').select('*').eq('tipo', 'servicio').gte('fecha', ini).lte('fecha', fin).order('fecha').limit(1000);
+  if (uni){ qs = qs.eq('unidad_id', uni); qi = qi.eq('unidad_id', uni); ql = ql.eq('unidad_id', uni); qp = qp.eq('unidad_id', uni); }
+  const [rs, ri, rl, rp] = await Promise.all([qs, qi, ql, qp]);
+  if (rs.error || ri.error || rl.error || rp.error) return finErr('No se pudo reunir la información');
+  const sols = rs.data || [], infs = ri.data || [], lavs = rl.data || [], prevs = rp.data || [];
+  const [ets, resp, regPerfiles] = await Promise.all([
+    porLotes('solicitud_etapas', 'solicitud_id', sols.map(x => x.id)),
+    porLotes('mant_respuestas', 'informe_id', infs.map(x => x.id)),
+    porLotes('profiles', 'id', [...new Set(prevs.map(x => x.registrado_por).filter(Boolean))])
+  ]);
   const etPor = {}; ets.forEach(e => { (etPor[e.solicitud_id] = etPor[e.solicitud_id] || []).push(e); });
   const rePor = {}; resp.forEach(r => { (rePor[r.informe_id] = rePor[r.informe_id] || []).push(r); });
+  const nomReg = {}; regPerfiles.forEach(p => { nomReg[p.id] = p.nombre; });
   const ent = [];
   sols.forEach(x => { const h = etPor[x.id] || [], ult = x.etapa || 'aprobada';
     ent.push({ t:'Solicitud', u:x.unidad_id, f:x.created_at, titulo:(SOL_TIPOS[x.tipo] || { t:x.tipo }).t, quien:x.solicitante_nombre || '', det:x.detalle || '', estado:(SOL_ETAPAS[ult] || [, ult])[1], cierre:ult === 'terminada' ? (x.etapa_en || '') : '', sub:h.map(e => ({ f:e.created_at, t:(SOL_ETAPAS[e.etapa] || [, e.etapa])[1], por:e.por_nombre || '', nota:e.nota || '', fotos:e.fotos || [], b:'mant' })), fotos:(x.evidencia || []).filter(v => !/\.pdf$/i.test(v)), b:'solicitudes' }); });
   infs.forEach(x => { const rr = rePor[x.id] || [], fl = Object.entries(x.checklist || {}).filter(([, v]) => v !== 'ok').map(([k, v]) => (MANT_NOMBRES[k] || k) + ': ' + (v === 'falla' ? 'falla' : 'atención')).join(', ');
     ent.push({ t:'Falla reportada', u:x.unidad_id, f:x.created_at, titulo:(MANT_NIVEL[x.nivel] || [, x.nivel])[1], quien:x.chofer_nombre || '', det:(fl + (x.observaciones ? ' · ' + x.observaciones : '')).trim(), estado:rr.length ? 'Respondida' : 'Sin respuesta', cierre:rr.length ? rr[rr.length - 1].created_at : '', sub:rr.map(r => ({ f:r.created_at, t:'Respuesta con evidencia', por:'', nota:r.accion + (r.folio ? ' · Folio: ' + r.folio : ''), fotos:r.fotos || [], b:'mant' })), fotos:x.fotos || [], b:'mant' }); });
   lavs.forEach(x => ent.push({ t:'Lavado', u:x.unidad_id, f:x.completado_en || (x.fecha_programada + 'T12:00:00-06:00'), titulo:x.tolva_id ? 'Lavado de tolva ' + (x.tolva_numero || '') + ' entregado' : 'Lavado entregado', quien:x.tolva_id ? (x.chofer_nombre || '') : '', det:x.notas || '', estado:x.revision_estado === 'aprobado' ? 'Completado (con check)' : 'Completado (por revisar)', cierre:x.completado_en || '', sub:[], fotos:['foto_llegada', 'foto_lavando', 'foto_lavada'].map(k => x[k]).filter(Boolean), b:'mant' }));
+  prevs.forEach(x => { const datos = [x.km != null ? `Km: ${x.km}` : '', x.hrs != null ? `Hrs. motor: ${x.hrs}` : ''].filter(Boolean).join(' · ');
+    ent.push({ t:'Preventivo', u:x.unidad_id, f:x.fecha + 'T12:00:00-06:00', titulo:'Servicio preventivo realizado', quien:nomReg[x.registrado_por] || '', det:(datos + (x.notas ? (datos?' · ':'') + x.notas : '')).trim(), estado:'Completado', cierre:'', sub:[], fotos:x.evidencia_paths || [], b:'mant' }); });
   if (!ent.length) return finErr('No hay registros de mantenimiento en ese periodo');
   ent.sort((a, b) => (mantUni(a.u) + '').localeCompare(mantUni(b.u) + '', 'es', { numeric:true }) || a.f.localeCompare(b.f));
   const nom = uni ? mantUni(uni) : 'Toda la flota', fch = v => v ? opFechaHora(v) : '';
