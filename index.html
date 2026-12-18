@@ -1380,14 +1380,6 @@ select.form-input option{background:var(--bg2)}
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5"/><path d="M1 6h14M5 2V1M11 2V1"/></svg>
           Asistencias
         </div>
-        <div class="sb-item" data-page="equipoasis" onclick="nav('equipoasis',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="6" cy="6" r="2.5"/><circle cx="11.5" cy="7" r="2"/><path d="M1.5 13c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M10.5 10.5c2 0 4 1 4 3"/></svg>
-          Asistencia del equipo
-        </div>
-        <div class="sb-item" data-page="permisos" onclick="nav('permisos',this)">
-          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/></svg>
-          Permisos <span class="sb-bdg a" id="bdg-permisos">0</span>
-        </div>
         <div class="sb-item" data-page="miasistencia" onclick="nav('miasistencia',this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>
           Mi asistencia
@@ -1430,6 +1422,10 @@ select.form-input option{background:var(--bg2)}
     <div class="sb-item" data-page="reportes" onclick="nav('reportes',this)">
       <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M2 4h12M2 8h8M2 12h5"/></svg>
       Reportes
+    </div>
+    <div class="sb-item" data-page="permisos" onclick="nav('permisos',this)">
+      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M8 1l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/><path d="M6 8h4M8 6v4"/></svg>
+      Permisos <span class="sb-bdg a" id="bdg-permisos">0</span>
     </div>
     <div class="sb-sec">Sistema</div>
     <div class="sb-item" data-page="miperfil" onclick="nav('miperfil',this)">
@@ -1936,8 +1932,13 @@ select.form-input option{background:var(--bg2)}
       </div>
     </div>
 
-    <!-- ASISTENCIAS -->
+    <!-- ASISTENCIAS — 18-dic-2026: "Asistencias" y "Asistencia del equipo" (antes dos páginas
+         separadas) se fusionaron en una sola, con pestañas (pedido de Marco), igual que ya
+         hacía Mantenimiento con General/Preventivo/Combustibles. Ver asisTabsDisponibles(). -->
     <div id="page-asistencias" class="page fadein">
+      <div id="asis-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"></div>
+
+      <div id="asis-pane-semana">
       <div id="asis-firma-estado"></div>
       <div class="panel" id="asis-qr-panel" style="display:none;margin-bottom:14px">
         <div class="ph"><div class="ph-title">QR de asistencia por sede</div></div>
@@ -1975,6 +1976,17 @@ select.form-input option{background:var(--bg2)}
       <div class="nota-box">
         <div class="nota-lbl">Observaciones de la semana</div>
         <textarea class="nota-input" id="asis-obs" placeholder="Notas, incidencias o comentarios..." onchange="guardarObsSemana()"></textarea>
+      </div>
+      </div>
+
+      <!-- Pestaña "Equipo" — antes página separada "Asistencia del equipo" (RH y Dirección) -->
+      <div id="asis-pane-equipo">
+        <div class="row" style="margin-bottom:14px;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12px;color:var(--text3)">Resumen del día para todo el personal</span>
+          <input class="form-input" type="date" id="eq-fecha" style="width:auto;margin-left:auto" onchange="renderEquipoAsistencia()">
+        </div>
+        <div id="eq-resumen" style="margin-bottom:12px"></div>
+        <div class="panel"><div id="eq-lista" style="padding:6px 14px 12px"></div></div>
       </div>
     </div>
 
@@ -2054,16 +2066,6 @@ select.form-input option{background:var(--bg2)}
     <div id="mp-score"></div>
     <div id="mp-rutas"></div>
     <div id="mp-bono" style="display:none"></div>
-  </div>
-
-    <!-- ASISTENCIA DEL EQUIPO — RH y Dirección -->
-  <div id="page-equipoasis" class="page fadein">
-    <div class="row" style="margin-bottom:14px;flex-wrap:wrap;gap:8px">
-      <div style="font-family:var(--head);font-size:14px;font-weight:900;color:var(--text)">Asistencia del equipo</div>
-      <input class="form-input" type="date" id="eq-fecha" style="width:auto;margin-left:auto" onchange="renderEquipoAsistencia()">
-    </div>
-    <div id="eq-resumen" style="margin-bottom:12px"></div>
-    <div class="panel"><div id="eq-lista" style="padding:6px 14px 12px"></div></div>
   </div>
 
     <!-- MURO — publicaciones de RH/Dirección + celebraciones del día -->
@@ -5534,13 +5536,25 @@ const MANT_SUBPAGINAS = ['combustible', 'preventivo'];
    caps().pages no se toca, así que gates de botones, badges y RLS de cada módulo
    suelto siguen funcionando exactamente igual que antes. */
 const OPERACION_SUBPAGINAS = ['flota', 'rutas', 'mantenimiento', 'casetas', 'bandeja', 'sites', 'geocercas'];
+/* "Asistencia del equipo" dejó de ser un acceso independiente (18-dic-2026): ahora vive
+   como pestaña "Equipo" dentro de "Asistencias" (pedido de Marco — "estos dos módulos
+   deben existir en uno solo"). Mismo patrón que MANT_SUBPAGINAS: sin esto, el sidebar
+   ya fusionado seguiría duplicándose en el tabbar/"Más" móvil, que se arma aparte a
+   partir de caps().pages. */
+const ASIS_SUBPAGINAS = ['equipoasis'];
 function paginasNav(){
   const p = caps().pages;
   const tieneSub = MANT_SUBPAGINAS.some(s => p.includes(s));
-  const base = p.filter(x => !MANT_SUBPAGINAS.includes(x));
+  let base = p.filter(x => !MANT_SUBPAGINAS.includes(x));
   if (tieneSub && !base.includes('mantenimiento')){
     const idx = p.findIndex(x => MANT_SUBPAGINAS.includes(x));
     base.splice(Math.min(idx, base.length), 0, 'mantenimiento');
+  }
+  const tieneAsis = ASIS_SUBPAGINAS.some(s => base.includes(s));
+  base = base.filter(x => !ASIS_SUBPAGINAS.includes(x));
+  if (tieneAsis && !base.includes('asistencias')){
+    const idx = p.findIndex(x => ASIS_SUBPAGINAS.includes(x));
+    base.splice(Math.min(idx, base.length), 0, 'asistencias');
   }
   // Choferes conservan acceso directo de 1 toque a Mi unidad/Mi ruta/Mantenimiento
   // (pedido explícito de Marco, 14-dic-2026): para ellos NO se colapsa en "Operación".
@@ -9014,6 +9028,11 @@ const MB_ICONS = {
 const MB_ICON_DEFAULT = '<circle cx="8" cy="8" r="6"/>';
 
 function nav(page, el){
+  // 18-dic-2026 — "Asistencias" y "Asistencia del equipo" se fusionaron en una sola página con
+  // pestañas (pedido de Marco). 'equipoasis' se conserva como alias de navegación (recorrido de
+  // bienvenida, permisos de módulo extra, etc.): entra directo a la pestaña "Equipo".
+  let _asisTabForzado = null;
+  if (page === 'equipoasis'){ _asisTabForzado = 'equipo'; page = 'asistencias'; }
   expandirSubgrupoDe(page);
   cerrarMenuMovil();
   marcarInicioModulo(page);
@@ -9069,7 +9088,7 @@ function nav(page, el){
   if (page === 'operacion') renderOperacion();
   if (page === 'sites') renderSites();
   if (page === 'geocercas'){ renderGeocercas(); renderGeoClientesPanel(); }
-  if (page === 'asistencias') renderAsistencias();
+  if (page === 'asistencias'){ if (_asisTabForzado) ASIS_TAB.tab = _asisTabForzado; renderAsistenciaTabs(); }
   if (page === 'documentos') renderDocumentos();
   if (page === 'personal') { poblarFiltroSitePersonal(); renderColab(); }
   if (page === 'flota') renderFlota();
@@ -9090,7 +9109,6 @@ function nav(page, el){
   if (page === 'mantenimiento'){ MANT.sel = null; renderMantenimientoTabs(); }
   if (page === 'solicitudes') renderSolicitudes();
   if (page === 'insignias') renderInsignias();
-  if (page === 'equipoasis') renderEquipoAsistencia();
   if (page === 'compliance') renderCompliance();
   if (page === 'auditoria'){ renderAuditoria(); renderInformeMonitoreo(); }
   if (page === 'configuracion') renderConfig();
@@ -12574,6 +12592,33 @@ function asisDetalleLlegada(reg, colabId, fechaStr){
   if (est) t += `<br>Resultado: <b>${est.txt}</b>` + (retraso > 0 ? ` (${retraso} min después de su hora de entrada)` : '');
   if (hor && hor.ent) t += `<br><span style="color:var(--text3)">Su horario: entrada ${hor.ent} · puntual hasta ${asisSumaMin(hor.ent, hor.tol)} · precaución hasta ${asisSumaMin(hor.ent, hor.lim)} · después de eso es retardo.</span>`;
   return t;
+}
+// ═══════════════════════════════════════════════════════════════════
+// PESTAÑAS DE ASISTENCIAS (18-dic-2026) — "Asistencias" (semana, editable) y
+// "Asistencia del equipo" (resumen del día, RH/Dirección) unificadas en una sola
+// página con pestañas, pedido de Marco: "estos dos módulos deben existir en uno
+// solo". Mismo patrón que mantTabsDisponibles()/renderMantenimientoTabs().
+// ═══════════════════════════════════════════════════════════════════
+let ASIS_TAB = { tab:'semana' };
+function asisTabsDisponibles(){
+  const p = caps().pages, t = [['semana','Semana']];
+  if (p.includes('equipoasis')) t.push(['equipo','Equipo']);
+  return t;
+}
+function irAsisTab(tab){ ASIS_TAB.tab = tab; nav('asistencias', null); }
+async function renderAsistenciaTabs(){
+  const tabs = asisTabsDisponibles();
+  if (!tabs.some(t => t[0] === ASIS_TAB.tab)) ASIS_TAB.tab = (tabs[0] || [])[0] || 'semana';
+  const tabsEl = document.getElementById('asis-tabs');
+  if (tabsEl) tabsEl.innerHTML = tabs.length > 1
+    ? tabs.map(([k,l]) => `<button class="btn ${ASIS_TAB.tab===k?'primary':''}" onclick="irAsisTab('${k}')">${l}</button>`).join('')
+    : '';
+  ['semana','equipo'].forEach(k => {
+    const el = document.getElementById('asis-pane-' + k);
+    if (el) el.style.display = (k === ASIS_TAB.tab) ? '' : 'none';
+  });
+  if (ASIS_TAB.tab === 'equipo') renderEquipoAsistencia();
+  else renderAsistencias();
 }
 async function renderAsistencias(){
   renderQrSedesAsis(); pintarFiltroTipoAsis();
@@ -17458,11 +17503,11 @@ async function opBadges(){
    ═══════════════════════════════════════════════════════════════════ */
 const SYNC = { ultimo:Date.now(), corriendo:false };
 const SYNC_RENDER = {
-  sites:() => renderSites(), geocercas:() => renderGeocercas(), asistencias:() => renderAsistencias(), documentos:() => renderDocumentos(), personal:() => renderColab(),
+  sites:() => renderSites(), geocercas:() => renderGeocercas(), asistencias:() => renderAsistenciaTabs(), documentos:() => renderDocumentos(), personal:() => renderColab(),
   flota:() => renderFlota(), permisos:() => renderPermisos(), dashboard:() => renderDashboard(), calendario:() => renderCalendario(),
   kpis:() => renderKPIs(), procesos:() => renderProcesos(), muro:() => renderMuro(), finanzas:() => renderFinanzas(),
   miasistencia:() => renderMiAsistencia(), mantenimiento:() => renderMantenimiento(), solicitudes:() => renderSolicitudes(),
-  insignias:() => renderInsignias(), seguridad:() => { renderSeg(); renderRojosMuro(); }, equipoasis:() => renderEquipoAsistencia(),
+  insignias:() => renderInsignias(), seguridad:() => { renderSeg(); renderRojosMuro(); },
   compliance:() => renderCompliance(), equipos:() => renderEquipos(), preventivo:() => renderPreventivo(),
   operacion:() => renderOperacion()
 };
