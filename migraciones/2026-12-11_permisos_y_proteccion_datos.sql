@@ -156,6 +156,8 @@ begin
     execute format('select coalesce(jsonb_agg(x), ''[]''::jsonb) from public.%I x', t.relname) into filas;
     salida := salida || jsonb_build_object(t.relname, filas);
   end loop;
+  -- Nota 18-dic: los Reportes de Monitoreo (17-dic) sí entran completos, porque
+  -- Dirección ya los ve todos por diseño; no hace falta filtrarlos.
   -- Deja dicho en el archivo qué tablas se omitieron por falta de permiso.
   salida := salida || jsonb_build_object('tablas_omitidas_sin_permiso', to_jsonb(omitidas));
   -- Lista de archivos guardados en Storage (no el archivo, solo dónde está),
