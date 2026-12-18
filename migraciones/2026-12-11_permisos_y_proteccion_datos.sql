@@ -7,7 +7,8 @@
 -- Qué hace (cada bloque explica el "por qué" para que se entienda):
 --   1. Permisos: agrega a la tabla "permisos" los datos que faltaban
 --      (número, autoridad, estado, de dónde salió el dato, etc.).
---   2. Carga los permisos encontrados el 11-dic-2026, cada uno con su fuente.
+--   2. Completa los 7 permisos que ya están en la base (cargados el 18-dic)
+--      con su número, autoridad y estatus, y agrega el único que faltaba.
 --   3. Respaldo completo: el botón de Dirección ahora respalda TODAS las tablas
 --      (antes faltaban órdenes, combustible, monitoreo, finanzas, SHE, rutas...).
 --   4. Colaboradores: solo Dirección puede borrar uno. Los demás deben darlo de
@@ -63,53 +64,46 @@ create trigger permisos_updated_trg before update on public.permisos
   for each row execute function public.permisos_tocar_updated();
 
 -- ───────────────────────────────────────────────────────────────────────────
--- 2. CARGA de permisos encontrados (11-dic-2026)
+-- 2. COMPLETAR los permisos que ya están en la base (actualizado 18-dic-2026)
 -- ───────────────────────────────────────────────────────────────────────────
--- Regla: si una fecha no se pudo confirmar en un documento, se deja vacía y el
--- estatus queda 'sin_confirmar' o 'en_tramite'. No se inventa ninguna fecha.
+-- El 18-dic se cargaron 7 permisos directo en la base, con datos de SharePoint
+-- (más nuevos que los que yo tenía el 11-dic: por ejemplo el SIREM Edomex ya es
+-- el 2025-2027 y el RAMIR es la renovación 2025). Para no duplicarlos ni
+-- contradecirlos, esta sección YA NO los vuelve a insertar: solo llena las
+-- columnas nuevas (número, autoridad, estatus, etc.) de esas mismas filas.
+-- "and numero is null" = si alguien ya llenó el número a mano, no se toca.
+-- Estatus al 18-dic-2026; la revisión diaria (sección 7) avisa cuando cambie.
+update public.permisos p set
+  numero = v.numero, autoridad = v.autoridad, jurisdiccion = v.jurisdiccion,
+  es_de_tercero = v.tercero, estatus = v.estatus, fuente = 'SharePoint (cargado el 18-dic-2026)'
+from (values
+  ('5858b533-2703-4c40-8ef7-bc849f171589'::uuid, 'PRES/20201130/1529/5097/2025',
+   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', false, 'vigente'),
+  ('b639c1d1-8377-4584-9669-b1cf8db0db07'::uuid, 'SEMARNATH/IA-TRME-009/2023',
+   'SEMARNATH', 'Hidalgo', false, 'sin_confirmar'),   -- refrendo sin resolución a la vista
+  ('b042a31a-4f50-4668-bbc6-aeeca264be92'::uuid, 'RA-BIO-01-07-01/2025',
+   'SEDEMA CDMX', 'Ciudad de México', false, 'en_tramite'), -- renovación ingresada 16-oct-2026
+  ('9311482c-2a71-44b0-b70a-8e9afe58d738'::uuid, 'AR173920/2025',
+   'STPS', 'Federal', false, 'vigente'),
+  ('ccf4e2b1-8531-486e-9ac4-f2de3c054814'::uuid, 'RSU/2026-034',
+   'SOBSE CDMX', 'Ciudad de México', false, 'vencido'),
+  ('58579e9e-85b8-4f17-9e00-6a28cb0f8076'::uuid, 'CDMX-SOBSE-SSU-DGSUS-DTDFRSU/2026-0614',
+   'SOBSE CDMX', 'Ciudad de México', false, 'vencido'),
+  ('97812b70-01a2-41e5-a9b5-d34500e6a79a'::uuid, 'SMAGEM/DGMIR/002/002/2018',
+   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', true, 'vencido') -- permiso del proveedor
+) as v(id, numero, autoridad, jurisdiccion, tercero, estatus)
+where p.id = v.id and p.numero is null;
+
+-- Único permiso de mi lista del 11-dic que NO está entre los 7: Plastic Trade.
 -- "on conflict do nothing" = si ya existe ese número, no lo duplica.
 insert into public.permisos
   (descripcion, tipo, numero, autoridad, jurisdiccion, alcance, emision, vigencia,
    es_de_tercero, estatus, obligaciones, fuente, notas)
 values
-  ('Registro de prestador de servicios de recolección y traslado de RSU y RME (Edomex)',
-   'Ambiental (estatal)', 'PRES/20201130/1529/3265/2023',
-   'Secretaría del Medio Ambiente del Edomex · Dirección General de Manejo Integral de Residuos',
-   'Estado de México', 'Recolección y traslado de RSU y RME. No ampara acopio ni almacenamiento temporal.',
-   date '2023-03-03', date '2025-03-03', false, 'en_tramite',
-   'Informe anual de kilos por residuo (portal SIREM). Revalidar 15 días naturales antes de vencer. Avisar altas/bajas de vehículos.',
-   'Oficio 22100006L/3265/PS/2023 del 3-mar-2023 (Drive: "Registro SMAEM 2023-2025.pdf").',
-   'La vigencia del oficio terminó el 3-mar-2025. No se encontró el oficio de revalidación; en nov-2026 se tramitaba una modificación en SIREM (bajas BAK-01, BAK-13, BAK-17). Confirmar folio y nueva vigencia.'),
-
-  ('Autorización de transporte de RSU y RME (Hidalgo)',
-   'Ambiental (estatal)', 'SEMARNATH/IA-TRME-009/2023',
-   'SEMARNATH (Secretaría de Medio Ambiente y Recursos Naturales de Hidalgo)',
-   'Hidalgo', 'Transporte de residuos sólidos urbanos y de manejo especial.',
-   date '2023-02-09', null, false, 'en_tramite',
-   'Bitácoras y reportes semestrales en enero y julio (condicionante XIV).',
-   'Proyecto "PERMISO HIDALGO" (refrendo preparado abr-may 2026).',
-   'Vigencia de 1 año desde el 9-feb-2023. Refrendo preparado en 2026 (entran BAK-25 y BAK-31, salen BAK-11 y BAK-12); SEMARNATH pidió 4 bitácoras pendientes 2024-2025. No se sabe si ya resolvieron el refrendo.'),
-
-  ('Registro y autorización para el manejo integral de residuos de competencia local (RAMIR, CDMX)',
-   'Ambiental (estatal)', 'RA-BIO-02-17.07-01/2021.001',
-   'SEDEMA CDMX · Dirección General de Evaluación de Impacto y Regulación Ambiental',
-   'Ciudad de México', 'Recolección y transporte de residuos de manejo especial (RAMIR).',
-   null, null, false, 'sin_confirmar',
-   'Informe semestral a SEDEMA (el de may-2025 a mar-2026 se entregó con carta del 9-abr-2026).',
-   'Número tomado del Excel "CANTIDADES SEMESTRAL RAMIR NOV 2022-ABR 2023" (Drive) y del informe semestral 2026.',
-   'Fechas de emisión y vencimiento sin confirmar: el PDF "RAMIR 2025-2026 completo" está escaneado y no se pudo leer.'),
-
-  ('Concentradora de Residuos Mexicana · centro integral de residuos (destino)',
-   'Ambiental (destino de residuos)', 'SMAGEM/DGMIR/002/002/2018',
-   'Secretaría del Medio Ambiente del Edomex', 'Estado de México',
-   'Sitio autorizado donde se descargan residuos (Ixtapaluca).',
-   date '2025-12-09', date '2026-12-09', true, 'vencido',
-   'Pedir su autorización renovada: el registro de Edomex exige llevar residuos solo a sitios autorizados.',
-   'Copia de su autorización citada en la solicitud de refrendo de Hidalgo.',
-   'Permiso del proveedor, no de BIOAMBIENTALISTIK. Venció el 9-dic-2026 según la copia que tenemos.'),
-
-  ('Plastic Trade · registro de manejo de residuos (destino, Hidalgo)',
-   'Ambiental (destino de residuos)', 'SEMARNATH/DGCC/DMIR/016/2026',
+  -- Mismo orden que las 7 filas del 18-dic: "tipo" es el nombre que se ve en la
+  -- lista y "descripcion" el detalle.
+  ('Registro de manejo de residuos del sitio destino (Hidalgo). Documento del proveedor.',
+   'Sitio de disposición: Plastic Trade', 'SEMARNATH/DGCC/DMIR/016/2026',
    'SEMARNATH', 'Hidalgo', 'Sitio que recibe residuos en Hidalgo.',
    null, null, true, 'sin_confirmar',
    'Tener copia vigente de su autorización.',
