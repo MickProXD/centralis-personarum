@@ -14618,6 +14618,11 @@ async function renderInformeMonitoreo(){
   const cerrados = lista.filter(h=>h.estado==='cerrado').length;
   const vencidos = lista.filter(bandVencido).length;
   const notificadosShe = lista.filter(h=>h.estado==='notificado').length;
+  // Misma clasificación que el folio de evidencia (determinante → SHE/Mantenimiento/Operación),
+  // para que este informe refleje seguridad, mantenimiento y operación cada uno por su lado.
+  const BAND_DET_SECCION = { seguridad:'SHE', mantenimiento:'Mantenimiento', manejo:'Operación' };
+  const porDeterminante = {};
+  Object.keys(BAND_DET_LBL).forEach(k => porDeterminante[k] = lista.filter(h=>h.determinante===k).length);
 
   const tile = (lbl, v, cls) => `<div class="mcard ${cls||''}" style="margin:0"><div class="mcard-lbl">${lbl}</div><div class="mcard-val">${v}</div></div>`;
   cont.innerHTML = `<div class="metrics c4" style="margin-bottom:0">
@@ -14628,6 +14633,9 @@ async function renderInformeMonitoreo(){
     </div>
     <div style="margin-top:10px;font-size:11px;color:var(--text2)">
       Por origen: ${Object.entries(porOrigen).map(([k,v])=>`${BAND_ORIGEN_LBL[k]}: <strong>${v}</strong>`).join(' · ')}
+    </div>
+    <div style="margin-top:4px;font-size:11px;color:var(--text2)">
+      Por sección (${Object.entries(BAND_DET_SECCION).map(([k,s])=>`${s}=${BAND_DET_LBL[k]}`).join(', ')}): ${Object.entries(porDeterminante).map(([k,v])=>`${BAND_DET_SECCION[k]}: <strong>${v}</strong>`).join(' · ')}
     </div>`;
 }
 
