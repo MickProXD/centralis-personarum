@@ -662,6 +662,7 @@ select.form-input option{background:var(--bg2)}
 .asis-cell.FJ{background:var(--aa);color:var(--amber);border-color:rgba(232,184,74,.2)}
 .asis-cell.V{background:var(--ba);color:var(--blue);border-color:rgba(90,174,232,.2)}
 .asis-cell.I{background:var(--pa);color:var(--purple);border-color:rgba(178,124,232,.2)}
+.asis-cell.VI{background:rgba(59,130,246,.14);color:#3b82f6;border-color:rgba(59,130,246,.25)}
 .asis-cell.em{background:var(--surface);color:var(--text3)}
 .asis-cell.fes{background:var(--surface);color:var(--text3);border:1px dashed var(--border);font-size:8px;letter-spacing:.3px}
 .dof-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
@@ -3995,6 +3996,7 @@ select.form-input option{background:var(--bg2)}
         <button class="btn" onclick="selAsisTipo('FJ')" id="ab-FJ" style="flex-direction:column;height:48px;font-size:11px">⚠ Justificada</button>
         <button class="btn" onclick="selAsisTipo('V')" id="ab-V" style="flex-direction:column;height:48px;font-size:11px">✈ Vacaciones</button>
         <button class="btn" onclick="selAsisTipo('I')" id="ab-I" style="flex-direction:column;height:48px;font-size:11px">🏥 Incapacidad</button>
+        <button class="btn" onclick="selAsisTipo('VI')" id="ab-VI" style="flex-direction:column;height:48px;font-size:11px">🏛 Visita</button>
         <button class="btn danger" onclick="selAsisTipo('')" id="ab-clear" style="flex-direction:column;height:48px;font-size:11px">🗑 Limpiar</button>
       </div>
       <div id="asis-justificante-upload" style="display:none">
@@ -4014,6 +4016,25 @@ select.form-input option{background:var(--bg2)}
       <input class="form-input" id="asis-nota">
     </div>
     <div class="modal-foot"><button class="btn" onclick="closeModal('modal-asistencia')">Cerrar</button><button class="btn primary" onclick="guardarAsistencia()">Guardar</button></div>
+  </div>
+</div>
+
+<!-- REGISTRAR VISITA (18-dic-2026, pedido de Marco): para administrativos que visitan
+     oficinas de gobierno — se justifica con una foto tomada EN EL SITIO (capture="environment"
+     evita que el navegador ofrezca la galería, solo la cámara) y el nombre del sitio visitado. -->
+<div class="overlay" id="modal-visita-asis" onclick="if(event.target===this)closeModal('modal-visita-asis')">
+  <div class="modal">
+    <div class="modal-head"><div class="modal-title">Registrar visita</div><button class="modal-close" onclick="closeModal('modal-visita-asis')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+    <div class="modal-body">
+      <div style="font-size:11px;color:var(--text3);line-height:1.5;margin-bottom:10px">Usa esto cuando tu día de hoy lo pasas en una oficina de gobierno u otro sitio externo, en vez de en la sede. Cuenta como tu asistencia del día.</div>
+      <label class="form-lbl req">¿A qué sitio fuiste?</label>
+      <input class="form-input" id="vi-sitio" placeholder="Ej. SEMARNAT Ciudad de México, oficinas de la Alcaldía…" style="margin-bottom:10px">
+      <label class="form-lbl req">Foto en el sitio (desde tu cámara)</label>
+      <label class="btn" style="display:flex;align-items:center;justify-content:center;height:96px;margin-bottom:6px;cursor:pointer" id="vi-foto-lbl">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="vi-foto" style="display:none" onchange="viFotoElegida(this)"></label>
+      <div id="vi-foto-prev" style="display:none;margin-bottom:10px"><img id="vi-foto-img" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px"></div>
+      <div class="form-err" id="err-vi" style="margin-top:4px">—</div>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal('modal-visita-asis')">Cancelar</button><button class="btn primary" id="vi-guardar" onclick="guardarVisita()">Registrar visita</button></div>
   </div>
 </div>
 
@@ -5162,7 +5183,7 @@ async function urlFirmadaStorage(bucket, path, segundos = 60){
    Centralizado aquí para que cargarDatosSupabase (carga inicial) y renderAsistencias
    (refresco de la semana visible, 9-dic-2026) armen el mismo objeto siempre. */
 function mapAsistenciaRow(a){
-  return { tipo:a.tipo, capturadoPor:a.capturado_por, ts:a.created_at, horaEntrada:a.hora_entrada, horaSalida:a.hora_salida, estado:a.estado_puntualidad, minRetraso:a.minutos_retraso, origen:a.origen, nota:a.nota };
+  return { tipo:a.tipo, capturadoPor:a.capturado_por, ts:a.created_at, horaEntrada:a.hora_entrada, horaSalida:a.hora_salida, estado:a.estado_puntualidad, minRetraso:a.minutos_retraso, origen:a.origen, nota:a.nota, visitaSitio:a.visita_sitio, visitaFoto:a.visita_foto };
 }
 
 /* ── Carga real: reemplaza el localStorage por consultas a Supabase ──
@@ -5504,11 +5525,21 @@ const MODULOS_ASIGNABLES = {
   // (capturar/editar) — las funciones SQL conciliacion_meli_puede_ver()/es_captura() no
   // tienen bypass de rol, solo revisan este permiso.
   conciliacion_meli: { label:'Conciliación Mercado Libre', grupo:'Conciliaciones' },
+  // 18-dic-2026 — "Visita" (pedido de Marco): hay administrativos del área de gobierno que
+  // visitan oficinas externas y necesitan registrar esa visita (foto + sitio) como su
+  // asistencia del día, desde "Mi asistencia" — sin importar su rol. No es una página nueva,
+  // así que se excluye de pagesExtra abajo (ver MODULOS_SOLO_PERMISO): solo habilita el botón
+  // "Registrar visita" dentro de la página que ya tienen.
+  visita_asistencia: { label:'Registrar visitas (asistencia)', grupo:'Recursos humanos' },
 };
+// Módulos del catálogo de arriba que son solo un permiso/interruptor (gatean un botón o una
+// función dentro de una página que la persona ya tiene) y NO corresponden a una página de
+// navegación propia — aplicarPermisosModuloExtra() no debe agregarlos a caps().pages.
+const MODULOS_SOLO_PERMISO = ['visita_asistencia'];
 function aplicarPermisosModuloExtra(caps){
   const extra = Object.keys(DB.permisosModulo || {});
   if (!extra.length) return caps;
-  const pagesExtra = extra.filter(m => MODULOS_ASIGNABLES[m] && !caps.pages.includes(m));
+  const pagesExtra = extra.filter(m => MODULOS_ASIGNABLES[m] && !MODULOS_SOLO_PERMISO.includes(m) && !caps.pages.includes(m));
   if (!pagesExtra.length) return caps;
   return Object.assign({}, caps, { pages:[...caps.pages, ...pagesExtra] });
 }
@@ -10940,7 +10971,7 @@ function renderExpAsis(){
     if (r) regs.push({ fecha:fmtDate(d), tipo:r.tipo, nota:r.nota||'' });
   }
   if (regs.length === 0) document.getElementById('exp-asis-list').innerHTML = '<div class="empty" style="padding:24px"><div class="empty-sub">Sin registros de asistencia en últimas 4 semanas.</div></div>';
-  else document.getElementById('exp-asis-list').innerHTML = regs.reverse().map(r=>`<div class="doc-row"><div style="flex:1"><div class="doc-name">${esc(r.fecha)}</div>${r.nota?`<div class="doc-meta">${esc(r.nota)}</div>`:''}</div><span class="tag ${r.tipo==='P'?'g':r.tipo==='F'?'r':r.tipo==='FJ'?'a':r.tipo==='V'?'b':'p'}">${{'P':'Presente','F':'Falta','FJ':'Justificada','V':'Vacaciones','I':'Incapacidad'}[r.tipo]}</span></div>`).join('');
+  else document.getElementById('exp-asis-list').innerHTML = regs.reverse().map(r=>`<div class="doc-row"><div style="flex:1"><div class="doc-name">${esc(r.fecha)}</div>${r.nota?`<div class="doc-meta">${esc(r.nota)}</div>`:''}</div><span class="tag ${r.tipo==='P'?'g':r.tipo==='F'?'r':r.tipo==='FJ'?'a':r.tipo==='V'?'b':'p'}">${{'P':'Presente','F':'Falta','FJ':'Justificada','V':'Vacaciones','I':'Incapacidad','VI':'Visita'}[r.tipo] || r.tipo}</span></div>`).join('');
 }
 
 function renderExpHist(){
@@ -12584,6 +12615,7 @@ function asisHorarioDe(colabId, fechaStr){
 function asisSumaMin(hhmm, min){ const [h, m] = hhmm.split(':').map(Number); const t = h * 60 + m + min; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
 function asisDetalleLlegada(reg, colabId, fechaStr){
   if (reg && reg.origen === 'sistema' && reg.tipo === 'F' && !reg.horaEntrada) return '⚠️ <b>Falta automática</b>: el sistema la registró al cierre del día porque no hubo registro de entrada. Si fue un error, cámbiala a Presente, Justificada, Vacaciones o Incapacidad.';
+  if (reg && reg.tipo === 'VI') return `🏛 <b>Visita${reg.visitaSitio ? ': ' + esc(reg.visitaSitio) : ''}</b>` + (reg.visitaFoto ? '<div id="asis-visita-foto" style="margin-top:8px"></div>' : '');
   if (!reg || !reg.horaEntrada) return '';
   const hor = asisHorarioDe(colabId, fechaStr), est = reg.estado ? EST_ASIS[reg.estado] : null;
   let retraso = reg.minRetraso;
@@ -12678,7 +12710,7 @@ async function renderAsistencias(){
       const conHora = !!(reg && reg.horaEntrada);
       const estC = conHora && reg.estado && reg.estado !== 'puntual' ? ' est-' + reg.estado : '';
       const tieneNota = !!(reg && reg.nota), esAuto = !!(reg && reg.origen === 'sistema' && reg.tipo === 'F');
-      const tip0 = conHora ? `${c.nombre} · ${fmtDate(d)} · entrada ${fmtHora(reg.horaEntrada)}${reg.estado ? ' · ' + (EST_ASIS[reg.estado]||{}).txt : ''}${reg.minRetraso > 0 ? ' (+' + reg.minRetraso + ' min)' : ''}` : `${c.nombre} · ${fmtDate(d)}${esAuto ? ' · falta automática: no registró asistencia' : ''}`;
+      const tip0 = conHora ? `${c.nombre} · ${fmtDate(d)} · entrada ${fmtHora(reg.horaEntrada)}${reg.estado ? ' · ' + (EST_ASIS[reg.estado]||{}).txt : ''}${reg.minRetraso > 0 ? ' (+' + reg.minRetraso + ' min)' : ''}` : `${c.nombre} · ${fmtDate(d)}${esAuto ? ' · falta automática: no registró asistencia' : ''}${reg && reg.tipo === 'VI' && reg.visitaSitio ? ' · Visita: ' + reg.visitaSitio : ''}`;
       const tip = tip0 + (tieneNota ? ' · Nota: ' + reg.nota : '') + (fes ? ' · Día oficial: ' + fes.nombre : '');
       const marca = tieneNota ? '<span class="ac-nota" title="Tiene nota">📝</span>' : '';
       const interior = marca + (conHora ? `<span class="ac-l">${lbl}</span><span class="ac-h">${new Date(reg.horaEntrada).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:TZ_MX})}${reg.minRetraso > 0 ? ' +' + reg.minRetraso + "'" : ''}</span>` : (isFuture && !reg && !fes ? '' : lbl));
@@ -12777,6 +12809,12 @@ function abrirAsistencia(colabId, diaStr){
   justFile = null;
   asisTipo = '';
   { const ll = document.getElementById('asis-llegada'), det = asisDetalleLlegada(reg, colabId, diaStr); if (ll){ ll.innerHTML = det; ll.style.display = det ? 'block' : 'none'; } }
+  if (reg && reg.tipo === 'VI' && reg.visitaFoto){
+    avBlob('asistencias', reg.visitaFoto).then(url => {
+      const el = document.getElementById('asis-visita-foto');
+      if (el && url) el.innerHTML = `<img src="${url}" alt="" onclick="verImagenMuro(this.src)" style="width:90px;height:90px;object-fit:cover;border-radius:8px;cursor:zoom-in">`;
+    });
+  }
   document.querySelectorAll('[id^="ab-"]').forEach(b=>b.classList.remove('primary'));
   if (reg){
     if (reg.tipo){
@@ -18300,7 +18338,7 @@ function descargarAuditoria(){
    ═══════════════════════════════════════════════════════════════════ */
 const TZ_MX = 'America/Mexico_City';
 const DIAS_LBL = { 1:'L', 2:'M', 3:'X', 4:'J', 5:'V', 6:'S', 7:'D' };
-const TIPO_ASIS_LBL = { P:'Presente', F:'Falta', FJ:'Falta justificada', V:'Vacaciones', I:'Incapacidad' };
+const TIPO_ASIS_LBL = { P:'Presente', F:'Falta', FJ:'Falta justificada', V:'Vacaciones', I:'Incapacidad', VI:'Visita' };
 const EST_ASIS = { puntual:{ txt:'Puntual', cls:'g' }, precaucion:{ txt:'Precaución', cls:'warn' }, retardo:{ txt:'Retardo', cls:'r' } };
 function hoyLocal(){ return new Date().toLocaleDateString('en-CA', { timeZone:TZ_MX }); }
 function fmtHora(iso){ return iso ? new Date(iso).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', timeZone:TZ_MX }) : '—'; }
@@ -18407,16 +18445,31 @@ async function renderMiAsistencia(){
   else accion = `<div style="font-size:12px;color:var(--text2)">Jornada completa. ¡Buen trabajo hoy!</div>`;
   if (hoy?.estado_puntualidad){ const e = EST_ASIS[hoy.estado_puntualidad]; estado = `<span class="tag ${e.cls}">${e.txt}</span>`; }
   const nota = (hoy && !hoy.hora_entrada) ? '<div style="font-size:11px;color:var(--text3);margin-top:8px">Tu gerente ya marcó tu asistencia de hoy. Tu registro propio la complementa.</div>' : '';
+  // 18-dic-2026 — "Visita" (pedido de Marco): para administrativos de gobierno que pasan el
+  // día en una oficina externa en vez de la sede. Se justifica con foto tomada en el sitio
+  // (capture="environment") y el nombre del sitio — no pasa por la validación de geocerca de
+  // registrarAsistencia(), porque precisamente están fuera de la sede. Solo visible para quien
+  // tenga el permiso de módulo extra 'visita_asistencia' (Permisos y vigencias → Editar cuenta).
+  const puedeVisita = tienePermisoModulo('visita_asistencia', 'lectura');
+  const esVisitaHoy = hoy?.tipo === 'VI';
+  const btnVisita = puedeVisita ? `<button class="btn" onclick="abrirVisita()">${esVisitaHoy ? '🏛 Actualizar visita' : '🏛 Registrar visita'}</button>` : '';
+  const visitaInfo = esVisitaHoy ? `<div style="margin-top:8px;font-size:12px;color:var(--text2)">🏛 Visita de hoy: <strong>${esc(hoy.visita_sitio || '')}</strong></div><div id="mia-visita-foto" style="margin-top:6px"></div>` : '';
   hoyEl.innerHTML = `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
       <div style="flex:1;min-width:180px">
         <div style="font-family:var(--head);font-weight:800;font-size:14px;text-transform:capitalize">${new Date().toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',timeZone:TZ_MX})}</div>
         <div style="font-size:12px;color:var(--text2);margin-top:4px">Entrada: <strong>${fmtHora(hoy?.hora_entrada)}</strong> · Salida: <strong>${fmtHora(hoy?.hora_salida)}</strong> ${estado}</div>
         ${h ? `<div style="font-size:11px;color:var(--text3);margin-top:2px">Tu horario: ${h.hora_entrada.slice(0,5)} a ${h.hora_salida.slice(0,5)} · tolerancia ${h.tolerancia_min} min</div>` : ''}
       </div>
-      ${accion}
+      ${accion}${btnVisita}
     </div>
-    <div id="mia-msg" style="font-size:12px;margin-top:10px"></div>${nota}
+    <div id="mia-msg" style="font-size:12px;margin-top:10px"></div>${nota}${visitaInfo}
     <div style="font-size:10px;color:var(--text3);margin-top:10px">El registro se valida con tu ubicación: debes estar dentro de la sede.</div>`;
+  if (esVisitaHoy && hoy.visita_foto){
+    avBlob('asistencias', hoy.visita_foto).then(url => {
+      const el = document.getElementById('mia-visita-foto');
+      if (el && url) el.innerHTML = `<img src="${url}" alt="" onclick="verImagenMuro(this.src)" style="width:90px;height:90px;object-fit:cover;border-radius:8px;cursor:zoom-in">`;
+    });
+  }
   renderPanelAsistencia(rows||[], h);
   pwaTarjetaFija();
   hist.innerHTML = (rows && rows.length) ? rows.slice(0,10).map(r => {
@@ -18447,6 +18500,49 @@ async function registrarAsistencia(tipo){
     setTimeout(pwaOfrecer, 3000);
     renderMiAsistencia();
   } catch(e){ say(e.message || 'No se pudo registrar', false); if (btn) btn.disabled = false; }
+}
+
+/* ── Visita (18-dic-2026): registro propio de un día pasado en una oficina externa (gobierno,
+   etc.), con foto tomada en el sitio y el nombre del sitio. Sin validación de geocerca. ── */
+let _viFoto = null;
+function abrirVisita(){
+  document.getElementById('vi-sitio').value = '';
+  document.getElementById('vi-foto').value = '';
+  document.getElementById('vi-foto-prev').style.display = 'none';
+  _viFoto = null;
+  const err = document.getElementById('err-vi'); err.classList.remove('show');
+  openModal('modal-visita-asis');
+}
+function viFotoElegida(input){
+  const f = input.files && input.files[0]; if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)){ toast('La foto debe ser JPG, PNG o WebP', 'error'); input.value = ''; return; }
+  _viFoto = f;
+  document.getElementById('vi-foto-img').src = URL.createObjectURL(f);
+  document.getElementById('vi-foto-prev').style.display = 'block';
+}
+async function guardarVisita(){
+  const err = document.getElementById('err-vi');
+  const say = m => { err.textContent = m; err.classList.add('show'); };
+  const sitio = (document.getElementById('vi-sitio').value || '').trim();
+  if (sitio.length < 3) return say('Escribe a qué sitio fuiste');
+  if (!_viFoto) return say('Toma una foto en el sitio');
+  err.classList.remove('show');
+  const btn = document.getElementById('vi-guardar'); btn.disabled = true;
+  try {
+    const blob = await redimensionarImagen(_viFoto, 1600, 0.82, false);
+    const path = `${currentUser.userId}/${Date.now()}.jpg`;
+    const { error: upErr } = await sb.storage.from('asistencias').upload(path, blob, { contentType:'image/jpeg' });
+    if (upErr) return say('Error subiendo la foto: ' + upErr.message);
+    const { error } = await sb.from('asistencias').upsert({
+      fecha: hoyLocal(), colaborador_id: currentUser.colaboradorId, tipo:'VI',
+      visita_sitio: sitio, visita_foto: path, origen:'autoregistro', capturado_por: currentUser.userId
+    }, { onConflict:'fecha,colaborador_id' });
+    if (error){ await sb.storage.from('asistencias').remove([path]); return say(error.message); }
+    toast('Visita registrada', 'success');
+    registrarEvento('asistencia_visita', 'asistencia');
+    closeModal('modal-visita-asis');
+    renderMiAsistencia();
+  } catch(e){ say(e.message || 'No se pudo registrar'); } finally { btn.disabled = false; }
 }
 
 /* ── Horarios (RH modifica; Dirección solo consulta) ── */
