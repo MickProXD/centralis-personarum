@@ -1541,6 +1541,20 @@ select.form-input option{background:var(--bg2)}
 
   <!-- DASHBOARD -->
     <div id="page-dashboard" class="page active fadein">
+      <!-- 18-dic-2026 — BUG CONFIRMADO reportado por Marco (pantalla "Sistema listo para
+           configurar" con todo en 0 para una cuenta que SÍ tiene datos reales, sin poder
+           abrir ningún apartado): este div ("dash-empty") es el estado por default del
+           HTML crudo — está visible hasta que el JS decide ocultarlo. cargarDatosSupabase()
+           hace 7 consultas en paralelo (Promise.all) sin try/catch alrededor de la llamada
+           en cargarPerfilYActivarSesion(); si CUALQUIERA de esas consultas falla por un
+           problema de red/sesión pasajero (no un error de permisos normal, que sí se
+           captura con .error y solo lanza un toast — sino un rechazo duro de la promesa),
+           la función entera truena, nunca se llega a nav(paginaInicio()) ni a
+           renderDashboard(), y la persona se queda viendo este estado "listo para
+           configurar" aunque su información exista intacta en la base. Se agrega un panel
+           de error aparte (dash-error) distinto a este, con un botón de reintentar, para
+           que ese tipo de falla nunca más se confunda con "no hay datos". Ver
+           mostrarErrorCargaInicial() y el try/catch en cargarPerfilYActivarSesion(). -->
       <div id="dash-empty" class="panel">
         <div class="empty">
           <svg fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="32" rx="4"/><path d="M14 20h12M20 14v12"/></svg>
@@ -1550,6 +1564,16 @@ select.form-input option{background:var(--bg2)}
             <button class="btn primary" onclick="openModal('modal-alta-colab')">Alta colaborador</button>
             <button class="btn" onclick="openModal('modal-alta-unidad')">Registrar unidad</button>
             <button class="btn" onclick="cargarDatosEjemplo()">📦 Cargar datos de ejemplo</button>
+          </div>
+        </div>
+      </div>
+      <div id="dash-error" class="panel" style="display:none">
+        <div class="empty">
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16"><path d="M8 6v4M8 12v.5"/><path d="M2 13L8 2l6 11H2z"/></svg>
+          <div class="empty-title">No se pudo cargar tu información</div>
+          <div class="empty-sub">Tu cuenta y tus datos siguen intactos — hubo un problema de conexión al abrir la sesión. Intenta de nuevo.</div>
+          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center">
+            <button class="btn primary" onclick="location.reload()">🔄 Reintentar</button>
           </div>
         </div>
       </div>
@@ -6508,7 +6532,21 @@ async function cargarPerfilYActivarSesion(){
   const sbRol = document.querySelector('.sb-role'); if (sbRol) sbRol.style.display = esDireccionReal() ? '' : 'none';
   const rvv = document.getElementById('sb-role-val'); if (rvv) rvv.textContent = ROLES[currentUser.role]?.label || '';
   cargarDirectorioAvatares(true); iniciarPresencia(); cargarCumpleanos();
-  await cargarDatosSupabase();
+  // 18-dic-2026 — BUG CONFIRMADO reportado por Marco: ver nota junto a #dash-error en el
+  // HTML. Antes, si cargarDatosSupabase() truena (falla dura de red/sesión en cualquiera
+  // de sus 7 consultas en paralelo), esta función entera se detenía aquí sin avisar, y la
+  // persona se quedaba viendo "Sistema listo para configurar" con todo en 0 — aunque su
+  // información siguiera intacta — sin poder abrir ningún apartado ni ver su propio
+  // perfil. Ahora se captura el error, se muestra un panel de "no se pudo cargar" con
+  // botón de reintentar (en vez del panel de "sin datos todavía"), y se corta aquí en vez
+  // de seguir con el resto de la sesión a medio cargar.
+  try {
+    await cargarDatosSupabase();
+  } catch (e) {
+    try { Sentry.captureException(e); } catch(_){}
+    mostrarErrorCargaInicial();
+    return;
+  }
   updateBadges();
   insigniasEvaluar(true);
   nav(paginaInicio(), null);
@@ -9213,11 +9251,22 @@ function ejecutarBusqueda(i){
   r.action();
 }
 
+// 18-dic-2026 — ver nota junto a #dash-error en el HTML: esta función se muestra cuando
+// cargarDatosSupabase() truena de verdad (falla dura de red/sesión, no un simple .error
+// de permisos) para que nunca más se confunda con el estado "sin datos todavía".
+function mostrarErrorCargaInicial(){
+  const de = document.getElementById('dash-empty'); if (de) de.style.display = 'none';
+  const dc = document.getElementById('dash-content'); if (dc) dc.style.display = 'none';
+  const err = document.getElementById('dash-error'); if (err) err.style.display = 'block';
+  toast('No se pudo cargar tu información. Revisa tu conexión e intenta de nuevo.', 'error');
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // DASHBOARD
 // ═══════════════════════════════════════════════════════════════════
 function renderDashboard(){
   try { retosPintarDashboard(); } catch(e){}
+  const errPanel = document.getElementById('dash-error'); if (errPanel) errPanel.style.display = 'none';
   const activos = DB.colaboradores.filter(c=>c.estatus==='activo').length;
   const bajas = DB.colaboradores.filter(c=>c.estatus==='baja').length;
   const rolDash = currentUser.role, esOpDash = rolDash === 'chofer', esRHDash = rolDash === 'rh';
@@ -20206,7 +20255,13 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   cargar();
   restaurarSubgrupos();
   // Portal de acceso real: nada se renderiza hasta autenticar contra Supabase.
-  await initAuth();
+  // 18-dic-2026: red de seguridad adicional (ver cargarPerfilYActivarSesion) por si algo
+  // truena ANTES de llegar siquiera a la carga de datos (ej. sb.auth.getSession()).
+  try { await initAuth(); }
+  catch(e){
+    try { Sentry.captureException(e); } catch(_){}
+    try { toast('No se pudo iniciar la aplicación. Recarga la página.', 'error'); } catch(_){}
+  }
   const fechaBaja = document.getElementById('baja-fecha');
   if (fechaBaja) fechaBaja.value = new Date().toISOString().split('T')[0];
   // Atajos teclado
