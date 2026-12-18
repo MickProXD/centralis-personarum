@@ -2,8 +2,9 @@
 -- Bio-centralis · Endurecimiento de seguridad · 10-dic-2026
 -- Proyecto Supabase: Bioambientalistik
 --
--- QUÉ ES: un lote de cambios a la base de datos que cierra 5 huecos
--- encontrados en la revisión del 10-dic. NO cambia ninguna regla de
+-- QUÉ ES: un lote de cambios a la base de datos que cierra los huecos
+-- encontrados en la revisión del 10-dic (y uno nuevo del 18-dic, sección 7).
+-- NO cambia ninguna regla de
 -- roles que ya funciona (asistencias, salud, Bio-Bono, bancarios, etc.
 -- se probaron y están bien).
 --
@@ -193,6 +194,28 @@ alter table public.colaboradores validate constraint colaboradores_nombre_sin_ht
 -- ---------------------------------------------------------------------
 drop policy if exists profiles_bootstrap_insert on public.profiles;
 
+-- ---------------------------------------------------------------------
+-- 7) Contador de folios de evidencia de Monitoreo (agregado 18-dic-2026).
+--
+--    La migración del 18-dic monitoreo_folio_evidencia creó la tabla
+--    monitoreo_folio_contador con la seguridad por filas (RLS) APAGADA y
+--    con todos los permisos para "authenticated". Eso quiere decir que
+--    cualquier usuario con sesión (incluso un chofer) podía leer, cambiar
+--    o borrar los consecutivos de folio, que deben ser permanentes.
+--
+--    La app NO toca esta tabla directo: solo llama a la función
+--    monitoreo_generar_folio_evidencia(), que revisa el rol y corre como
+--    dueño de la tabla (SECURITY DEFINER). Por eso se puede cerrar la tabla
+--    por completo sin que el folio automático deje de funcionar:
+--      - se prende RLS sin políticas (nadie entra por la API),
+--      - se quitan los permisos de la tabla a anon y authenticated.
+--    También se le quita a anon (sin sesión) el permiso de ejecutar la
+--    función; los usuarios con sesión la siguen usando igual.
+-- ---------------------------------------------------------------------
+alter table public.monitoreo_folio_contador enable row level security;
+revoke all on table public.monitoreo_folio_contador from anon, authenticated;
+revoke execute on function public.monitoreo_generar_folio_evidencia(uuid) from public, anon;
+
 commit;
 
 -- =====================================================================
@@ -215,4 +238,7 @@ commit;
 -- alter table public.profiles drop constraint if exists profiles_nombre_sin_html;
 -- alter table public.colaboradores drop constraint if exists colaboradores_nombre_sin_html;
 -- (profiles_bootstrap_insert no se restaura: ya no tiene uso)
+-- alter table public.monitoreo_folio_contador disable row level security;
+-- grant select, insert, update, delete on table public.monitoreo_folio_contador to authenticated;
+-- grant execute on function public.monitoreo_generar_folio_evidencia(uuid) to anon;
 -- commit;
