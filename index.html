@@ -2108,6 +2108,9 @@ select.form-input option{background:var(--bg2)}
     <div id="mant-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px"></div>
 
     <div id="mant-pane-general" style="max-width:820px;margin:0 auto">
+      <div class="row" id="mant-uni-search-row" style="margin-bottom:10px;display:none">
+        <input type="text" class="form-input" id="mant-uni-q" placeholder="🔎 Buscar unidad (BAK, chofer)…" oninput="mantListaUnidades()" style="flex:1">
+      </div>
       <div id="mant-body"></div>
     </div>
 
@@ -2176,8 +2179,7 @@ select.form-input option{background:var(--bg2)}
         <button class="modal-close" onclick="closeModal('modal-agregar-preventivo')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>
       <div class="modal-body">
-        <label class="form-lbl">Unidad</label>
-        <select class="form-input" id="agr-prev-unidad"></select>
+        <div id="agr-prev-buscador"></div>
         <div class="empty-sub" id="agr-prev-vacio" style="display:none;padding:8px 0">Todas las unidades activas ya tienen programa de mantenimiento preventivo cargado.</div>
       </div>
       <div class="modal-foot">
@@ -16248,19 +16250,24 @@ async function abrirAgregarPreventivo(){
   ]);
   const conProgram = new Set((pv.data || []).map(r => r.unidad_id));
   const faltantes = (uni.data || []).filter(u => u.estatus !== 'baja' && !conProgram.has(u.id));
-  const sel = document.getElementById('agr-prev-unidad');
-  sel.innerHTML = faltantes.map(u => `<option value="${u.id}">${esc(u.bak)} — ${esc(u.marca||'')} ${esc(u.modelo||'')}</option>`).join('');
-  sel.style.display = faltantes.length ? '' : 'none';
+  PREV._faltantes = faltantes;
+  // 18-dic-2026 — antes era un <select> plano; con la flota creciendo (33+ unidades) Marco pidió
+  // buscador en todo listado de unidades, así que se usa el mismo finBuscador (buscar-y-elegir)
+  // que ya usan Solicitar mantenimiento, Checklist y la Bitácora.
+  const cont = document.getElementById('agr-prev-buscador');
+  if (cont) cont.innerHTML = faltantes.length
+    ? finBuscador('Unidad', 'agr-prev-unidad', faltantes.map(u => [u.id, `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim()]), '', 'Buscar unidad…')
+    : '';
   document.getElementById('agr-prev-vacio').style.display = faltantes.length ? 'none' : '';
   openModal('modal-agregar-preventivo');
 }
 function confirmarAgregarPreventivo(){
-  const unidadId = document.getElementById('agr-prev-unidad').value; if (!unidadId) return;
+  const unidadId = document.getElementById('agr-prev-unidad')?.value; if (!unidadId) return;
   closeModal('modal-agregar-preventivo');
   // Asegura que la unidad exista en PREV.unidades aunque no se haya visto en renderPreventivo() todavía
   if (!PREV.unidades[unidadId]){
-    const opt = document.querySelector(`#agr-prev-unidad option[value="${unidadId}"]`);
-    if (opt) PREV.unidades[unidadId] = { id:unidadId, bak:opt.textContent.split(' — ')[0] };
+    const u = (PREV._faltantes || []).find(x => x.id === unidadId);
+    if (u) PREV.unidades[unidadId] = u;
   }
   abrirPreventivo(unidadId);
 }
@@ -16357,6 +16364,7 @@ function mantCambiarTab(k){ MANT.tab = k; MANT.sel = null; renderMantenimiento()
 /* Vista del rol Mantenimiento: solo solicitudes aprobadas, fallas por responder y lo terminado */
 function mantVistaTaller(){
   const cont = document.getElementById('mant-body');
+  const srow = document.getElementById('mant-uni-search-row'); if (srow) srow.style.display = 'none';
   const act = MANT.sol.filter(s => s.estatus === 'aprobada' && (s.etapa || 'aprobada') !== 'terminada').sort((a, b) => a.created_at.localeCompare(b.created_at));
   const fin = MANT.sol.filter(s => s.estatus === 'aprobada' && s.etapa === 'terminada').slice(0, 10);
   const por = k => act.filter(s => (s.etapa || 'aprobada') === k).length;
@@ -16558,6 +16566,7 @@ const mantTitulo = t => `<div style="font-family:var(--head);font-size:12px;font
 /* Vista del chofer */
 function mantVistaChofer(){
   const cont = document.getElementById('mant-body'), hoy = hoyLocal();
+  const srow = document.getElementById('mant-uni-search-row'); if (srow) srow.style.display = 'none';
   const mios = MANT.inf.filter(i => i.chofer_user === currentUser.userId);
   const hecho = mios.find(i => i.fecha === hoy);
   const lavs = MANT.lav.filter(l => l.chofer_user === currentUser.userId && l.estado !== 'cancelado');
@@ -16593,8 +16602,14 @@ function mantEstadoUnidad(u){
 }
 function mantListaUnidades(){
   const cont = document.getElementById('mant-body');
+  const srow = document.getElementById('mant-uni-search-row'); if (srow) srow.style.display = '';
   const est = MANT.unidades.map(mantEstadoUnidad).sort((a, b) => b.problema - a.problema || a.u.bak.localeCompare(b.u.bak));
   const sinCk = est.filter(e => !e.hoyInf && e.u.chofer_id).length, conFalla = est.filter(e => e.pendResp).length, lavInc = est.reduce((n, e) => n + e.lavInc, 0);
+  // 18-dic-2026, pedido de Marco: buscador en todo listado — igual que en Preventivo y en Flota
+  // (search-unidad), vive FUERA de #mant-body (mant-uni-q, en el HTML estático de la pestaña)
+  // para no perder el foco al escribir, porque este innerHTML se reconstruye en cada tecla.
+  const q = (document.getElementById('mant-uni-q')?.value || '').trim().toLowerCase();
+  const estF = q ? est.filter(e => (e.u.bak||'').toLowerCase().includes(q) || (e.chofer||'').toLowerCase().includes(q)) : est;
   const porRev = MANT.lav.filter(l => l.revision_estado === 'por_revisar'), tolLav = MANT.lav.filter(l => l.tolva_id && l.revision_estado !== 'por_revisar' && l.estado !== 'cancelado').slice(0, 10), gerOk = mantEsGerencia();
   const chip = (n, t, c) => `<div class="panel" style="padding:10px 14px;margin:0;flex:1;min-width:130px"><div style="font-family:var(--head);font-weight:900;font-size:20px;color:${n ? c : 'inherit'}">${n}</div><div style="font-size:11px;color:var(--text3)">${t}</div></div>`;
   cont.innerHTML = mantTabsHtml() + `
@@ -16603,8 +16618,8 @@ function mantListaUnidades(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${currentUser.role === 'mantenimiento' ? '' : '<button class="btn primary" onclick="lavProgramar()">Programar lavado</button><button class="btn" onclick="lavProgramarTolva()">Lavado de tolva</button><button class="btn" onclick="tolvasAbrir()">Tolvas</button><button class="btn" onclick="mantSolicitar()">Solicitar mantenimiento</button>'}<button class="btn" onclick="mantBitacoraAbrir()">Bitácora</button><button class="btn" onclick="mantTalleresAbrir()">Talleres externos</button>${mantPuedeLlenar() ? '<button class="btn" onclick="mantNuevo()">Llenar mi checklist</button>' : ''}</div>
     ${porRev.length ? mantTitulo(`Lavados por revisar <span class="tag a">${porRev.length}</span>`) + `<div style="display:flex;flex-direction:column;gap:10px">${porRev.map(l => mantTarjetaLavado(l, gerOk)).join('')}</div>` : ''}
     ${tolLav.length ? mantTitulo('Lavados de tolvas') + `<div style="display:flex;flex-direction:column;gap:10px">${tolLav.map(l => mantTarjetaLavado(l, gerOk)).join('')}</div>` : ''}
-    ${mantTitulo('Unidades')}
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${est.map(e => `
+    ${mantTitulo('Unidades' + (q ? ` <span style="font-weight:400;color:var(--text3);font-size:11px">(${estF.length} de ${est.length})</span>` : ''))}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${estF.map(e => `
       <div class="panel" onclick="mantAbrir('${esc(e.u.id)}')" style="padding:14px;margin:0;cursor:pointer;border-left:5px solid ${e.pendResp ? '#d64545' : (!e.hoyInf || e.lavInc) ? '#e0a100' : '#2e9e5b'}">
         <div style="display:flex;align-items:center;gap:8px"><div style="font-family:var(--head);font-weight:900;font-size:15px">${esc(e.u.bak)}</div><span style="font-size:11px;color:var(--text3);margin-left:auto">${esc(e.chofer)}</span></div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px">
@@ -16612,7 +16627,7 @@ function mantListaUnidades(){
           ${e.pendResp ? `<span class="tag r">${e.pendResp} sin responder</span>` : ''}
           ${e.lavPend ? `<span class="tag b">Lavado ${esc(mantFechaCorta(e.lavPend.fecha_programada))}</span>` : ''}
           ${e.lavInc ? `<span class="tag r">${e.lavInc} lavado${e.lavInc === 1 ? '' : 's'} incumplido${e.lavInc === 1 ? '' : 's'}</span>` : ''}
-          ${e.solAb ? `<span class="tag a">${e.solAb} solicitud${e.solAb === 1 ? '' : 'es'}</span>` : ''}</div></div>`).join('') || '<div class="empty-sub" style="padding:16px">No hay unidades registradas.</div>'}</div>`;
+          ${e.solAb ? `<span class="tag a">${e.solAb} solicitud${e.solAb === 1 ? '' : 'es'}</span>` : ''}</div></div>`).join('') || `<div class="empty-sub" style="padding:16px">${q ? 'Sin resultados para esa búsqueda' : 'No hay unidades registradas.'}</div>`}</div>`;
   opBadges();
 }
 async function mantAbrir(id){ MANT.sel = id; await mantPrecargarFotos(id); mantDetalleUnidad(); document.querySelector('.content')?.scrollTo({ top:0 }); }
@@ -16620,6 +16635,7 @@ function mantVolver(){ MANT.sel = null; mantListaUnidades(); }
 function mantDetalleUnidad(){
   const cont = document.getElementById('mant-body'), u = MANT.unidades.find(x => x.id === MANT.sel);
   if (!u){ MANT.sel = null; return mantListaUnidades(); }
+  const srow = document.getElementById('mant-uni-search-row'); if (srow) srow.style.display = 'none';
   const e = mantEstadoUnidad(u);
   const inf = MANT.inf.filter(i => i.unidad_id === u.id).slice(0, 15), lav = MANT.lav.filter(l => l.unidad_id === u.id).slice(0, 10), sol = MANT.sol.filter(s => s.unidad_id === u.id).slice(0, 10);
   cont.innerHTML = mantTabsHtml() + `
