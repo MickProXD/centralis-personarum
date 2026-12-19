@@ -3,7 +3,7 @@
 -- Proyecto Supabase: Bioambientalistik
 --
 -- QUÉ ES: un lote de cambios a la base de datos que cierra los huecos
--- encontrados en la revisión del 10-dic (y uno nuevo del 18-dic, sección 7).
+-- encontrados en la revisión del 10-dic (y los del 18-dic, secciones 7 y 8).
 -- NO cambia ninguna regla de
 -- roles que ya funciona (asistencias, salud, Bio-Bono, bancarios, etc.
 -- se probaron y están bien).
@@ -216,6 +216,129 @@ alter table public.monitoreo_folio_contador enable row level security;
 revoke all on table public.monitoreo_folio_contador from anon, authenticated;
 revoke execute on function public.monitoreo_generar_folio_evidencia(uuid) from public, anon;
 
+-- ---------------------------------------------------------------------
+-- 8) "Visita" en asistencias (agregado 19-dic-2026).
+--
+--    La migración del 18-dic asistencias_tipo_visita dejó que cada
+--    colaborador registre su propia Visita (día en una oficina externa,
+--    con foto y nombre del sitio). La app ya lo limita bien: solo muestra
+--    el botón a quien tiene el permiso extra 'visita_asistencia' y solo
+--    para el día de hoy. Pero la base de datos NO lo limitaba, así que
+--    alguien con sesión, desde fuera de la app, podía:
+--      a) registrar una Visita aunque no tenga el permiso,
+--      b) registrarla para cualquier fecha (pasada o futura),
+--      c) convertir cualquier registro suyo, de cualquier día (por
+--         ejemplo una falta del mes pasado), en Visita, y de paso
+--         cambiarle horas o puntualidad.
+--    Eso choca con la regla de Marco: la asistencia solo la aprueba o
+--    modifica Dirección.
+--
+--    Qué se hace (sin cambiar lo que la app ya hace):
+--      - Las dos políticas se rehacen "to authenticated" y ahora piden el
+--        permiso 'visita_asistencia', la fecha de HOY (hora de México),
+--        y que la foto esté en la carpeta propia de quien registra.
+--      - Para actualizar, el registro de hoy debe estar como Presente o
+--        Visita. Una falta, vacaciones o incapacidad que ya marcó alguien
+--        más no se puede volver Visita por cuenta propia: eso lo cambia
+--        Dirección o quien tenga el permiso de escritura de Asistencias.
+--      - Un disparador (trigger) cuida que, en este autorregistro, no se
+--        puedan tocar las horas de entrada/salida, la puntualidad, los
+--        minutos de retraso ni la distancia: se conservan las que ya
+--        había (o quedan vacías si es un registro nuevo). Dirección, el
+--        permiso de escritura de Asistencias y la función del servidor
+--        de entrada/salida (sin usuario de sesión) no pasan por esta
+--        revisión.
+--      - La foto: el bucket 'asistencias' acepta solo imágenes de hasta
+--        5 MB, y solo sube fotos quien tiene el permiso de Visita.
+--    Hoy hay 0 visitas registradas y nadie tiene todavía el permiso, así
+--    que esto no le quita nada a nadie.
+-- ---------------------------------------------------------------------
+drop policy if exists asistencias_insert_propia_visita on public.asistencias;
+drop policy if exists asistencias_update_propia_visita on public.asistencias;
+
+create policy asistencias_insert_propia_visita on public.asistencias
+  for insert to authenticated
+  with check (
+    tipo = 'VI'
+    and colaborador_id = (select public.mi_colaborador_id())
+    and (select public.tiene_permiso_modulo('visita_asistencia', 'lectura'))
+    and fecha = (now() at time zone 'America/Mexico_City')::date
+    and visita_sitio is not null
+    and visita_foto like ((select auth.uid())::text || '/%')
+  );
+
+create policy asistencias_update_propia_visita on public.asistencias
+  for update to authenticated
+  using (
+    colaborador_id = (select public.mi_colaborador_id())
+    and (select public.tiene_permiso_modulo('visita_asistencia', 'lectura'))
+    and fecha = (now() at time zone 'America/Mexico_City')::date
+    and tipo in ('P', 'VI')
+  )
+  with check (
+    tipo = 'VI'
+    and colaborador_id = (select public.mi_colaborador_id())
+    and fecha = (now() at time zone 'America/Mexico_City')::date
+    and visita_sitio is not null
+    and visita_foto like ((select auth.uid())::text || '/%')
+  );
+
+-- El disparador: corre antes de guardar. Solo actúa cuando quien guarda
+-- es un usuario con sesión que NO es Dirección ni tiene permiso de
+-- escritura de Asistencias, y el registro queda como Visita.
+create or replace function public.asistencias_visita_protege()
+ returns trigger
+ language plpgsql
+ set search_path to 'public'
+as $function$
+begin
+  if new.tipo is distinct from 'VI'
+     or (select auth.uid()) is null
+     or public.is_direccion()
+     or public.tiene_permiso_modulo('asistencias', 'lectura_escritura') then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    -- Registro nuevo de Visita: sin horas ni puntualidad inventadas.
+    new.hora_entrada := null;
+    new.hora_salida := null;
+    new.estado_puntualidad := null;
+    new.minutos_retraso := null;
+    new.distancia_m := null;
+  else
+    -- Visita sobre el registro de hoy: se conserva lo que ya había.
+    new.hora_entrada := old.hora_entrada;
+    new.hora_salida := old.hora_salida;
+    new.estado_puntualidad := old.estado_puntualidad;
+    new.minutos_retraso := old.minutos_retraso;
+    new.distancia_m := old.distancia_m;
+  end if;
+  new.origen := 'autoregistro';
+  new.capturado_por := (select auth.uid());
+  return new;
+end $function$;
+revoke execute on function public.asistencias_visita_protege() from public, anon, authenticated;
+
+drop trigger if exists asistencias_visita_protege on public.asistencias;
+create trigger asistencias_visita_protege
+  before insert or update on public.asistencias
+  for each row execute function public.asistencias_visita_protege();
+
+-- Fotos de Visita: solo imágenes, máximo 5 MB, y solo con el permiso.
+update storage.buckets
+   set file_size_limit = 5242880,
+       allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+ where id = 'asistencias';
+
+drop policy if exists storage_asistencias_ins on storage.objects;
+create policy storage_asistencias_ins on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'asistencias'
+    and (storage.foldername(name))[1] = ((select auth.uid())::text)
+    and (select public.tiene_permiso_modulo('visita_asistencia', 'lectura'))
+  );
+
 commit;
 
 -- =====================================================================
@@ -241,4 +364,9 @@ commit;
 -- alter table public.monitoreo_folio_contador disable row level security;
 -- grant select, insert, update, delete on table public.monitoreo_folio_contador to authenticated;
 -- grant execute on function public.monitoreo_generar_folio_evidencia(uuid) to anon;
+-- drop trigger if exists asistencias_visita_protege on public.asistencias;
+-- drop function if exists public.asistencias_visita_protege();
+-- update storage.buckets set file_size_limit = null, allowed_mime_types = null where id = 'asistencias';
+-- (las políticas de Visita y de la foto se restauran con el texto original
+--  de la migración asistencias_tipo_visita del 18-dic)
 -- commit;
