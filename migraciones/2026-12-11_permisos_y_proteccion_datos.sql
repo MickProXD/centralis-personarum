@@ -72,26 +72,37 @@ create trigger permisos_updated_trg before update on public.permisos
 -- contradecirlos, esta sección YA NO los vuelve a insertar: solo llena las
 -- columnas nuevas (número, autoridad, estatus, etc.) de esas mismas filas.
 -- "and numero is null" = si alguien ya llenó el número a mano, no se toca.
--- Estatus al 18-dic-2026; la revisión diaria (sección 7) avisa cuando cambie.
+-- 19-dic: el estatus YA NO va escrito a mano. Se calcula con la vigencia que
+-- tenga la fila el día que se aplique: así, si alguien renueva un permiso antes
+-- (p. ej. si se registra la renovación de la Concentradora), sale "vigente".
+--   sin vigencia → sin_confirmar · ya vencida → vencido (o en_tramite si hay
+--   renovación ingresada) · vence en 60 días o menos → por_vencer · si no → vigente.
+-- Esta sección no toca emisión, vigencia ni descripción: esas se quedan como estén.
 update public.permisos p set
   numero = v.numero, autoridad = v.autoridad, jurisdiccion = v.jurisdiccion,
-  es_de_tercero = v.tercero, estatus = v.estatus, fuente = 'SharePoint (cargado el 18-dic-2026)'
+  es_de_tercero = v.tercero,
+  estatus = case
+    when p.vigencia is null then 'sin_confirmar'
+    when p.vigencia < current_date then case when v.renovacion_ingresada then 'en_tramite' else 'vencido' end
+    when p.vigencia <= current_date + 60 then 'por_vencer'
+    else 'vigente' end,
+  fuente = 'SharePoint (cargado el 18-dic-2026)'
 from (values
   ('5858b533-2703-4c40-8ef7-bc849f171589'::uuid, 'PRES/20201130/1529/5097/2025',
-   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', false, 'vigente'),
+   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', false, false),
   ('b639c1d1-8377-4584-9669-b1cf8db0db07'::uuid, 'SEMARNATH/IA-TRME-009/2023',
-   'SEMARNATH', 'Hidalgo', false, 'sin_confirmar'),   -- refrendo sin resolución a la vista
+   'SEMARNATH', 'Hidalgo', false, false),   -- refrendo sin resolución a la vista
   ('b042a31a-4f50-4668-bbc6-aeeca264be92'::uuid, 'RA-BIO-01-07-01/2025',
-   'SEDEMA CDMX', 'Ciudad de México', false, 'en_tramite'), -- renovación ingresada 16-oct-2026
+   'SEDEMA CDMX', 'Ciudad de México', false, true), -- renovación ingresada 16-oct-2026
   ('9311482c-2a71-44b0-b70a-8e9afe58d738'::uuid, 'AR173920/2025',
-   'STPS', 'Federal', false, 'vigente'),
+   'STPS', 'Federal', false, false),
   ('ccf4e2b1-8531-486e-9ac4-f2de3c054814'::uuid, 'RSU/2026-034',
-   'SOBSE CDMX', 'Ciudad de México', false, 'vencido'),
+   'SOBSE CDMX', 'Ciudad de México', false, false),
   ('58579e9e-85b8-4f17-9e00-6a28cb0f8076'::uuid, 'CDMX-SOBSE-SSU-DGSUS-DTDFRSU/2026-0614',
-   'SOBSE CDMX', 'Ciudad de México', false, 'vencido'),
+   'SOBSE CDMX', 'Ciudad de México', false, false),
   ('97812b70-01a2-41e5-a9b5-d34500e6a79a'::uuid, 'SMAGEM/DGMIR/002/002/2018',
-   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', true, 'vencido') -- permiso del proveedor
-) as v(id, numero, autoridad, jurisdiccion, tercero, estatus)
+   'Secretaría del Medio Ambiente del Edomex', 'Estado de México', true, false) -- permiso del proveedor
+) as v(id, numero, autoridad, jurisdiccion, tercero, renovacion_ingresada)
 where p.id = v.id and p.numero is null;
 
 -- Único permiso de mi lista del 11-dic que NO está entre los 7: Plastic Trade.
