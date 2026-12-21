@@ -816,7 +816,7 @@ select.form-input option{background:var(--bg2)}
 .kpi-trend.up{color:var(--green);background:var(--ga)}
 .kpi-trend.down{color:var(--red);background:var(--ra)}
 .kpi-trend.flat{color:var(--text2);background:var(--surface)}
-.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);overflow-x:auto}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);overflow-x:auto;position:relative}
 .banner.bl-blue{background:var(--ba);border-color:rgba(90,174,232,.2)}
 .banner.bl-blue svg{color:var(--blue)}
 .banner.bl-blue .banner-txt strong{color:var(--blue)}
@@ -5393,13 +5393,13 @@ function segMarcar(contId, key){
 // Se llama pasando el <div class="tab-item"> recién activado.
 function tabIndSync(el){
   if (!el) return;
-  const bar = el.closest('.tab-bar'); if (!bar) return;
+  const bar = el.closest('.tab-bar, .tabs'); if (!bar) return;
   let ind = bar.querySelector('.tab-ind');
   if (!ind){ ind = document.createElement('div'); ind.className = 'tab-ind'; bar.prepend(ind); }
   ind.style.width = el.offsetWidth + 'px';
   ind.style.transform = `translateX(${el.offsetLeft}px)`;
 }
-window.addEventListener('resize', () => tabIndSync(document.querySelector('.tab-bar .tab-item.active')));
+window.addEventListener('resize', () => document.querySelectorAll('.tab-bar .tab-item.active, .tabs .tab-item.active').forEach(tabIndSync));
 
 // Esqueletos de carga — placeholder con brillo mientras llegan los datos de Supabase.
 // Se escriben de inmediato (antes del await/Promise.all) en el contenedor que luego
@@ -6915,7 +6915,7 @@ async function renderUsuariosConfig(){
   const TIPOS_CTA = [['todos', 'Todas'], ['operativo', 'Operativo'], ['administrativo', 'Administrativo'], ['mantenimiento', 'Mantenimiento'], ['otro', 'Otro puesto'], ['sin_ligar', 'Sin ligar a un colaborador']];
   if (!window.CFG_USR_TIPO) window.CFG_USR_TIPO = 'todos';
   const cuenta = k => k === 'todos' ? usuariosTodos.length : usuariosTodos.filter(u => tipoDe(u) === k).length;
-  const chips = `<div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 10px">${TIPOS_CTA.filter(([k]) => k === 'todos' || cuenta(k) || window.CFG_USR_TIPO === k).map(([k, t]) => `<button class="btn sm ${window.CFG_USR_TIPO === k ? 'primary' : ''}" onclick="window.CFG_USR_TIPO='${k}';renderUsuariosConfig()">${t} · ${cuenta(k)}</button>`).join('')}</div>`;
+  const chips = `<div style="padding:0 14px 10px">${segHTML(TIPOS_CTA.filter(([k]) => k === 'todos' || cuenta(k) || window.CFG_USR_TIPO === k).map(([k, t]) => [k, `${t} · ${cuenta(k)}`]), window.CFG_USR_TIPO, k => `window.CFG_USR_TIPO='${k}';renderUsuariosConfig()`)}</div>`;
   let usuarios = window.CFG_USR_TIPO === 'todos' ? usuariosTodos : usuariosTodos.filter(u => tipoDe(u) === window.CFG_USR_TIPO);
   const normUsr = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const qUsr = normUsr((document.getElementById('search-cfg-usr')||{}).value || '').trim();
@@ -6925,7 +6925,7 @@ async function renderUsuariosConfig(){
   if (esDir){ const { data: rs } = await sb.from('reset_password').select('id,user_id,estado,created_at,codigo_vence').in('estado', ['pendiente','autorizada']); (rs || []).forEach(r => { if (r.user_id) abiertas[r.user_id] = r; }); }
   const pend = (usuarios || []).filter(u => abiertas[u.id]?.estado === 'pendiente');
   const bannerReset = pend.length ? `<div style="background:var(--amber-bg,#fff7e0);border:1px solid var(--amber,#e0a800);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:12px"><strong>Piden restablecer su contraseña:</strong> ${pend.map(u => esc(u.nombre)).join(', ')}. Usa el botón "Contraseña" de cada persona para autorizar o rechazar.</div>` : '';
-  if (!usuarios.length){ cont.innerHTML = chips + '<div class="empty" style="padding:24px"><div class="empty-sub">Sin cuentas en este tipo</div></div>'; return; }
+  if (!usuarios.length){ cont.innerHTML = chips + '<div class="empty" style="padding:24px"><div class="empty-sub">Sin cuentas en este tipo</div></div>'; requestAnimationFrame(segSync); return; }
   cont.innerHTML = chips + bannerReset + usuarios.map(u=>`<div class="doc-row">
     <div class="av g" style="width:30px;height:30px;font-size:11px;${u.activo?'':'opacity:.35'}">${esc(u.nombre.split(' ').map(n=>n[0]).join('').substring(0,2).toUpperCase())}</div>
     <div style="flex:1">
@@ -6934,6 +6934,7 @@ async function renderUsuariosConfig(){
     </div>
     ${u.id !== currentUser.userId ? `<button class="btn sm" onclick="abrirEditarPerfil('${u.id}')" style="margin-right:4px">Editar</button>${esDir ? `<button class="btn sm ${abiertas[u.id]?.estado==='pendiente'?'primary':''}" onclick="abrirResetPassword('${u.id}','${esc(u.nombre)}','${abiertas[u.id]?.id||''}','${abiertas[u.id]?.estado||''}')" style="margin-right:4px" title="Autorizar que esta persona restablezca su contraseña">Contraseña${abiertas[u.id]?.estado==='pendiente'?' (pidió)':''}</button>${abiertas[u.id]?.estado==='pendiente' ? `<button class="btn sm danger" onclick="rechazarResetPassword('${abiertas[u.id].id}','${esc(u.nombre)}')" style="margin-right:4px">Rechazar</button>` : ''}` : ''}${u.debe_cambiar_password && esDir ? `<button class="btn sm" onclick="reemitirCodigoCuenta('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Aún no entra: genera un código nuevo para desbloquear su contraseña">Nuevo código</button>` : ''}<button class="btn sm" onclick="confirmarResetMFA('${u.id}','${esc(u.nombre)}')" style="margin-right:4px" title="Si perdió acceso a su autenticador">Restablecer 2FA</button><button class="btn sm ${u.activo?'danger':''}" onclick="toggleUsuario('${u.id}', ${u.activo})">${u.activo?'Desactivar':'Reactivar'}</button>` : '<span class="tag b">Tu cuenta</span>'}
   </div>`).join('');
+  requestAnimationFrame(segSync);
 }
 
 /* Permisos de módulo por persona (9-dic-2026): el editor vive fusionado dentro de
@@ -9240,7 +9241,7 @@ function nav(page, el){
   if (page === 'documentos') renderDocumentos();
   if (page === 'personal') { poblarFiltroSitePersonal(); renderColab(); }
   if (page === 'flota') renderFlota();
-  if (page === 'permisos') renderPermisos();
+  if (page === 'permisos'){ renderPermisos(); requestAnimationFrame(() => tabIndSync(document.querySelector('#page-permisos .tab-item.active'))); }
   if (page === 'dashboard') renderDashboard();
   if (page === 'kpis') renderKPIs();
   if (page === 'procesos') renderProcesos();
@@ -9845,6 +9846,7 @@ function permisoTab(tab, el){
   document.querySelectorAll('.ptab-panel').forEach(p=>p.style.display='none');
   if (el) el.classList.add('active');
   document.getElementById('ptab-panel-'+tab).style.display='block';
+  tabIndSync(el || document.querySelector('#page-permisos .tab-item.active'));
   renderPermisos();
 }
 
@@ -15532,11 +15534,12 @@ async function renderSeg(){
       ${ges ? `<button class="btn sm danger" title="Eliminar aviso" onclick="sheEliminarAviso('${esc(p.id)}')">🗑</button>` : ''}</div>
       <div style="font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(p.contenido)}</div></div>`).join('') : ''}
     ${titulo(ve ? `Reportes (${nAbiertos} abiertos)` : 'Mis reportes')}
-    ${ve ? `<div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn sm ${SHE.soloAbiertos ? 'primary' : ''}" onclick="SHE.soloAbiertos=true;renderSeg()">Abiertos</button><button class="btn sm ${SHE.soloAbiertos ? '' : 'primary'}" onclick="SHE.soloAbiertos=false;renderSeg()">Todos</button></div>` : ''}
+    ${ve ? `<div style="margin-bottom:8px">${segHTML([['abiertos','Abiertos'],['todos','Todos']], SHE.soloAbiertos ? 'abiertos' : 'todos', k => `SHE.soloAbiertos=${k==='abiertos'};renderSeg()`)}</div>` : ''}
     <div style="display:flex;flex-direction:column;gap:10px">${lista.length ? lista.map(sheCard).join('') : '<div class="empty" style="padding:24px"><div class="empty-sub">Sin reportes</div></div>'}</div>
     ${ges && (vig.data || []).length ? titulo('Vigencias registradas por SHE') + `<div class="panel" style="padding:6px 14px">${vig.data.map(v => `<div style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:12px">
       <div style="flex:1;min-width:0"><div style="font-weight:700">${esc(v.concepto)}</div><div style="font-size:10px;color:var(--text3)">${esc(SHE_VIG_CAT[v.categoria] || v.categoria)}${v.lugar ? ' · ' + esc(v.lugar) : ''} · ${esc(v.fecha_vence)}</div></div>
       <button class="btn sm danger" title="Quitar" onclick="sheQuitarVigencia('${esc(v.id)}')">✕</button></div>`).join('')}</div>` : ''}`;
+  requestAnimationFrame(segSync);
 }
 
 async function sheVerFotos(id){
@@ -15702,7 +15705,8 @@ function sheBarra(){
   const b = document.getElementById('seg-bar'); if (!b) return;
   if (!sheVeTodo()){ b.innerHTML = ''; return; }
   const t = [['rep', 'Reportes'], ['epp', 'EPP'], ['cap', 'Capacitación'], ['cal', 'Calendario'], ['amb', 'Ambiental'], ['aud', 'Auditoría'], ['kpi', 'Indicadores']];
-  b.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${t.map(([k, l]) => `<button class="btn sm ${SHE.sub === k ? 'primary' : ''}" onclick="sheSub('${k}')">${l}</button>`).join('')}</div>`;
+  b.innerHTML = segHTML(t, SHE.sub, k => `sheSub('${k}')`);
+  requestAnimationFrame(segSync);
 }
 async function sheRenderSub(){
   const ex = document.getElementById('seg-extra');
@@ -16574,8 +16578,7 @@ function mantPrecargarFotosYActualizar(unidadId, vistaFn){
 MANT.tab = 'atender';
 function mantTabsHtml(){
   if (currentUser.role !== 'mantenimiento') return '';
-  const b = (k, t) => `<button class="btn sm ${MANT.tab === k ? 'primary' : ''}" onclick="mantCambiarTab('${k}')">${t}</button>`;
-  return `<div style="display:flex;gap:8px;margin-bottom:12px">${b('atender', 'Por atender')}${b('unidades', 'Unidades')}</div>`;
+  return `<div style="margin-bottom:12px">${segHTML([['atender','Por atender'],['unidades','Unidades']], MANT.tab, k => `mantCambiarTab('${k}')`)}</div>`;
 }
 function mantCambiarTab(k){ MANT.tab = k; MANT.sel = null; renderMantenimiento(); }
 /* Vista del rol Mantenimiento: solo solicitudes aprobadas, fallas por responder y lo terminado */
@@ -16596,6 +16599,7 @@ function mantVistaTaller(){
     ${sinResp.length ? mantTitulo(`Fallas reportadas por responder <span class="tag r">${sinResp.length}</span>`) + `<div style="display:flex;flex-direction:column;gap:10px">${sinResp.map(i => mantTarjetaInforme(i, true)).join('')}</div>` : ''}
     ${fin.length ? mantTitulo('Terminadas recientes') + `<div style="display:flex;flex-direction:column;gap:8px">${fin.map(mantFilaSolicitud).join('')}</div>` : ''}
     ${(() => { const mis = MANT.lav.filter(l => l.chofer_user === currentUser.userId && l.estado !== 'cancelado').slice(0, 8); return mis.length ? mantTitulo('Mis lavados asignados') + `<div style="display:flex;flex-direction:column;gap:10px">${mis.map(l => mantTarjetaLavado(l, false)).join('')}</div>` : ''; })()}`;
+  requestAnimationFrame(segSync);
 }
 async function mantPrecargarFotos(unidadId){
   const ps = [];
@@ -16847,6 +16851,7 @@ function mantListaUnidades(){
           ${e.lavInc ? `<span class="tag r">${e.lavInc} lavado${e.lavInc === 1 ? '' : 's'} incumplido${e.lavInc === 1 ? '' : 's'}</span>` : ''}
           ${e.solAb ? `<span class="tag a">${e.solAb} solicitud${e.solAb === 1 ? '' : 'es'}</span>` : ''}</div></div>`).join('') || `<div class="empty-sub" style="padding:16px">${q ? 'Sin resultados para esa búsqueda' : 'No hay unidades registradas.'}</div>`}</div>`;
   opBadges();
+  requestAnimationFrame(segSync);
 }
 async function mantAbrir(id){ MANT.sel = id; await mantPrecargarFotos(id); mantDetalleUnidad(); document.querySelector('.content')?.scrollTo({ top:0 }); }
 function mantVolver(){ MANT.sel = null; mantListaUnidades(); }
@@ -16866,6 +16871,7 @@ function mantDetalleUnidad(){
     ${mantTitulo('Lavados y evidencia')}<div style="display:flex;flex-direction:column;gap:10px">${lav.map(l => mantTarjetaLavado(l, true)).join('') || '<div class="empty-sub" style="padding:14px">Sin lavados programados.</div>'}</div>
     ${mantTitulo('Solicitudes de mantenimiento')}<div style="display:flex;flex-direction:column;gap:8px">${sol.map(mantFilaSolicitud).join('') || '<div class="empty-sub" style="padding:14px">Sin solicitudes.</div>'}</div>
     ${mantTitulo('Registros de mantenimiento')}<div style="display:flex;flex-direction:column;gap:8px">${reg.map(mantTarjetaRegistro).join('') || '<div class="empty-sub" style="padding:14px">Sin registros todavía.</div>'}</div>`;
+  requestAnimationFrame(segSync);
 }
 
 /* ── Bitácora de mantenimiento: por unidad o de toda la flota, con evidencia (PDF para imprimir o CSV) ── */
@@ -20196,8 +20202,12 @@ function pintarFiltroTipoAsis(){
   const el = document.getElementById('asis-tipo-chips'); if (!el) return;
   const base = colaboradoresVisibles().filter(c => c.estatus === 'activo');
   const nOp = base.filter(c => !esPuestoAdministrativo(c)).length, nAd = base.filter(esPuestoAdministrativo).length;
-  const chip = (k, txt, n) => `<button class="btn sm${ASIS_TIPO === k ? ' primary' : ''}" onclick="asisElegirTipo('${k}')">${txt} <span class="tag m" style="margin-left:6px">${n}</span></button>`;
-  el.innerHTML = chip('', 'Todo el personal', base.length) + chip('operativo', 'Operativo', nOp) + chip('administrativo', 'Administrativo', nAd);
+  el.innerHTML = segHTML([
+    ['', `Todo el personal · ${base.length}`],
+    ['operativo', `Operativo · ${nOp}`],
+    ['administrativo', `Administrativo · ${nAd}`]
+  ], ASIS_TIPO, k => `asisElegirTipo('${k}')`);
+  requestAnimationFrame(segSync);
 }
 function asisElegirSede(k){ ASIS_SEDE = (ASIS_SEDE === k) ? '' : k; pintarFiltroSedesAsis(); renderAsistencias(); }
 function asisQrSede(k){ const x = _asisSedesLista.find(i => i.k === k); if (x) verQrSede(x.id, x.nombre); }
