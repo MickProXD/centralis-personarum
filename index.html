@@ -9917,7 +9917,7 @@ async function renderPermisos(){
     if (DB.permisos.length === 0) legBody.innerHTML = emptyPermiso('Sin permisos legales registrados');
     else legBody.innerHTML = DB.permisos.map(p=>{
       const {cls,txt} = nivelDias(diasHasta(p.vigencia));
-      const tienePDF = p.dataUrl || docFiles['permiso-'+p.id];
+      const tienePDF = !!p.storagePath;
       return `<div class="doc-row">
         <div class="doc-ico ${cls==='cr'?'crit':cls==='w'?'warn':'ok'}"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 14 14"><path d="M7 1l5 2v3c0 3-2 5-5 6-3-1-5-3-5-6V3l5-2z"/></svg></div>
         <div style="flex:1"><div class="doc-name">${esc(p.nombre)}</div><div class="doc-meta">${esc(p.emisor)||'—'} · ${esc(p.tipo)||'Legal'}${p.vigencia?' · Vence '+esc(p.vigencia):''}</div></div>
@@ -9945,17 +9945,26 @@ async function guardarPermiso(){
   if (!can('permisosLegales')){ toast('Sin permiso','error'); return; }
   const nombre = document.getElementById('permiso-nombre').value.trim();
   if (!nombre){ toast('El nombre del permiso es obligatorio','error'); return; }
+  // Subimos primero el PDF (si se cargó uno) a Storage — igual que Documentos/Contratos/Actas —
+  // para que el archivo quede disponible para todos, no solo en el navegador de quien lo registra.
+  let storagePath = null;
+  if (permisoFile){
+    try { storagePath = await subirArchivoStorage('permisos', `${Date.now()}_${permisoFile.name}`, permisoFile); }
+    catch(e){ toast('Error subiendo el archivo: '+e.message,'error'); return; }
+  }
   const reg = {
     descripcion: nombre, tipo: document.getElementById('permiso-tipo').value,
-    vigencia: document.getElementById('permiso-vig').value || null
+    emisor: document.getElementById('permiso-emisor').value.trim() || null,
+    vigencia: document.getElementById('permiso-vig').value || null,
+    storage_path: storagePath, nombre_archivo: storagePath ? permisoFile.name : null
   };
-  // PENDIENTE (siguiente bloque): subir el PDF del permiso a Storage (bucket "permisos").
   const { error } = await sb.from('permisos').insert(reg);
   if (error){ toast(error.message,'error'); return; }
   await audit('permiso', `Permiso legal registrado: <strong>${esc(nombre)}</strong>`, 'b');
   await registrarEvento('alta_permiso', 'permisos');
   closeModal('modal-permiso');
   ['permiso-nombre','permiso-emisor','permiso-vig'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('permiso-fi').value='';
   const fn=document.getElementById('permiso-fn'); fn.textContent='Sin archivo'; fn.classList.remove('has');
   permisoFile = null;
   await cargarPermisosSupabase();
@@ -9966,14 +9975,13 @@ async function guardarPermiso(){
 async function cargarPermisosSupabase(){
   const { data, error } = await sb.from('permisos').select('*').order('created_at', { ascending:false });
   if (error){ toast('Error cargando Permisos: '+error.message,'error'); return; }
-  DB.permisos = (data||[]).map(p=>({ id:p.id, nombre:p.descripcion, tipo:p.tipo, vigencia:p.vigencia }));
+  DB.permisos = (data||[]).map(p=>({ id:p.id, nombre:p.descripcion, tipo:p.tipo, emisor:p.emisor, vigencia:p.vigencia, storagePath:p.storage_path, nombreArchivo:p.nombre_archivo }));
 }
-function verPermiso(id){
+async function verPermiso(id){
   const p = DB.permisos.find(p=>String(p.id)===String(id));
-  if (!p) return;
-  const blob = docFiles['permiso-'+id] || (p.dataUrl ? dataUrlToBlob(p.dataUrl) : null);
-  if (!blob){ toast('Archivo no disponible','error'); return; }
-  const url = URL.createObjectURL(blob); window.open(url,'_blank','noopener'); setTimeout(()=>URL.revokeObjectURL(url),120000);
+  if (!p || !p.storagePath){ toast('Archivo no disponible','error'); return; }
+  try { const url = await urlFirmadaStorage('permisos', p.storagePath, 120); if (!window.open(url,'_blank','noopener')) toast('Permite ventanas emergentes para ver el archivo','error'); }
+  catch(e){ toast('Error abriendo el archivo: '+e.message,'error'); }
 }
 function eliminarPermiso(id){
   if (!can('permisosLegales')) return;
@@ -9982,6 +9990,7 @@ function eliminarPermiso(id){
   confirmar(`¿Eliminar el permiso "${p.nombre}"?`, 'Eliminar permiso', async ()=>{
     const { error } = await sb.from('permisos').delete().eq('id', id);
     if (error){ toast(error.message,'error'); return; }
+    if (p.storagePath) sb.storage.from('permisos').remove([p.storagePath]);
     await audit('permiso', `Permiso eliminado: <strong>${esc(p.nombre)}</strong>`, 'r');
     await cargarPermisosSupabase();
     renderPermisos(); updateBadges();
