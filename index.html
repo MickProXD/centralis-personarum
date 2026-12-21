@@ -625,8 +625,13 @@ select.form-input option{background:var(--bg2)}
 .dot3-btn{width:26px;height:26px;border-radius:5px;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text3);transition:background .15s}
 .dot3-btn:hover{background:var(--surface2);color:var(--text)}
 .dot3-btn svg{width:14px;height:14px}
-.dot3-menu{position:absolute;right:0;top:30px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);min-width:210px;z-index:120;box-shadow:0 8px 32px rgba(0,0,0,.65);display:none}
-.dot3-menu.open{display:block}
+.dot3-menu{position:absolute;right:0;top:30px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r);min-width:210px;z-index:120;box-shadow:0 8px 32px rgba(0,0,0,.65);
+  /* display queda siempre "block" (nunca "none") para que getBoundingClientRect() en toggleDot3()
+     pueda seguir midiendo su tamaño real tal como lo hacía antes; solo animamos opacity/translateY
+     (nunca transform:scale ni width/height) para no alterar esa medición. */
+  display:block;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(-6px);
+  transition:opacity .16s ease,transform .22s cubic-bezier(.34,1.56,.64,1),visibility 0s linear .22s}
+.dot3-menu.open{visibility:visible;opacity:1;pointer-events:auto;transform:translateY(0);transition:opacity .16s ease,transform .22s cubic-bezier(.34,1.56,.64,1)}
 .dot3-item{display:flex;align-items:center;gap:8px;padding:9px 12px;font-family:var(--head);font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;transition:background .1s}
 .dot3-item:hover{background:var(--surface);color:var(--text)}
 .dot3-item.danger{color:var(--red)}.dot3-item.danger:hover{background:var(--ra)}
@@ -773,11 +778,39 @@ select.form-input option{background:var(--bg2)}
 .history-row .dt{font-family:var(--head);font-weight:700;color:var(--text3);width:90px;flex-shrink:0;font-size:10px}
 .history-row .desc{flex:1;color:var(--text2)}
 .history-row .desc strong{color:var(--text)}
-.tab-bar{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:14px;overflow-x:auto}
-.tab-item{padding:10px 16px;font-family:var(--head);font-size:11px;font-weight:800;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap;letter-spacing:.3px}
+.tab-bar{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:14px;overflow-x:auto;position:relative}
+.tab-item{padding:10px 16px;font-family:var(--head);font-size:11px;font-weight:800;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:color .2s ease;white-space:nowrap;letter-spacing:.3px}
 .tab-item:hover{color:var(--text2)}
-.tab-item.active{color:var(--green);border-bottom-color:var(--green)}
+.tab-item.active{color:var(--green)}
 .tab-panel{display:none}.tab-panel.active{display:block}
+/* Indicador deslizante de .tab-bar (subrayado con resorte) — ver tabIndSync() */
+.tab-ind{position:absolute;bottom:-1px;left:0;height:2px;width:0;background:var(--green);border-radius:2px;transition:transform .4s cubic-bezier(.34,1.56,.64,1),width .4s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+
+/* ══════ Componentes de interacción — resorte/spring consistente en toda la app ══════ */
+/* Interruptor elástico: reemplaza checkboxes nativos en ajustes binarios on/off.
+   Markup: <label class="sw">Texto<input type="checkbox" ...><span class="sw-track"><span class="sw-thumb"></span></span></label> */
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--text2);font-family:var(--body);user-select:none}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw-track{position:relative;width:38px;height:22px;background:var(--surface2);border:1px solid var(--border2);border-radius:999px;flex-shrink:0;transition:background .25s ease,border-color .25s ease}
+.sw-thumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text3);transition:transform .38s cubic-bezier(.34,1.56,.64,1),background .25s ease;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.sw input:checked + .sw-track{background:var(--green3);border-color:var(--green2)}
+.sw input:checked + .sw-track .sw-thumb{transform:translateX(16px);background:var(--green)}
+.sw input:focus-visible + .sw-track{box-shadow:0 0 0 2px var(--ga)}
+.sw input:disabled + .sw-track{opacity:.45;cursor:not-allowed}
+
+/* Pestañas deslizantes tipo "pill" — control segmentado con indicador animado.
+   Generadas por segHTML()/segSync() — ver helpers JS. */
+.seg{position:relative;display:inline-flex;gap:2px;background:var(--bg3);border:1px solid var(--border);border-radius:999px;padding:3px;max-width:100%;overflow-x:auto}
+.seg-ind{position:absolute;top:3px;left:3px;height:calc(100% - 6px);width:0;background:var(--green);border-radius:999px;transition:transform .4s cubic-bezier(.34,1.56,.64,1),width .4s cubic-bezier(.34,1.56,.64,1);box-shadow:0 2px 10px rgba(78,200,122,.3);opacity:0;z-index:0}
+.seg-btn{position:relative;z-index:1;border:none;background:none;padding:8px 16px;font-family:var(--head);font-size:11px;font-weight:800;color:var(--text3);cursor:pointer;border-radius:999px;white-space:nowrap;transition:color .3s ease}
+.seg-btn:hover{color:var(--text2)}
+.seg-btn.active{color:var(--bg)}
+
+/* Esqueletos de carga — placeholder con brillo mientras llegan los datos de Supabase */
+@keyframes skelShine{0%{background-position:-220px 0}100%{background-position:220px 0}}
+.skel{background:linear-gradient(90deg,var(--bg3) 25%,var(--surface2) 37%,var(--bg3) 63%);background-size:400px 100%;animation:skelShine 1.3s ease-in-out infinite;border-radius:var(--r)}
+.skel-line{height:11px;margin-bottom:8px;border-radius:5px}
+.skel-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r2);padding:16px;margin-bottom:10px}
 .kpi-card{background:linear-gradient(135deg, var(--bg3) 0%, var(--surface) 100%);border:1px solid var(--border);border-radius:var(--r2);padding:18px;cursor:default}
 .kpi-trend{display:inline-flex;align-items:center;gap:3px;font-family:var(--head);font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;margin-top:6px}
 .kpi-trend.up{color:var(--green);background:var(--ga)}
@@ -2418,8 +2451,9 @@ select.form-input option{background:var(--bg2)}
             <option value="vencidos">Vencidos</option>
             <option value="cerrados">Cerrados</option>
           </select>
-          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text2);margin-left:6px">
-            <input type="checkbox" id="band-agrupar-unidad" checked onchange="renderBandeja()">Agrupar por unidad
+          <label class="sw" for="band-agrupar-unidad" style="margin-left:6px;font-size:10.5px">
+            <input type="checkbox" id="band-agrupar-unidad" checked onchange="renderBandeja()">
+            <span class="sw-track"><span class="sw-thumb"></span></span>Agrupar por unidad
           </label>
           <button class="ph-btn primary ml" data-cap="fleet" onclick="abrirNuevoHallazgo()">+ Nuevo hallazgo</button>
         </div>
@@ -2900,8 +2934,9 @@ select.form-input option{background:var(--bg2)}
       <input class="form-input" id="bod-direccion" placeholder="Calle, número, colonia, municipio">
       <label class="form-lbl">Capacidad estimada (unidades)</label>
       <input class="form-input" type="number" id="bod-capacidad" placeholder="0" min="0">
-      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;color:var(--text2);cursor:pointer">
-        <input type="checkbox" id="bod-pendiente"> Marcar como pendiente de confirmación por superiores
+      <label class="sw" for="bod-pendiente" style="margin-top:12px;font-size:11px">
+        <input type="checkbox" id="bod-pendiente">
+        <span class="sw-track"><span class="sw-thumb"></span></span>Marcar como pendiente de confirmación por superiores
       </label>
     </div>
     <div class="modal-foot">
@@ -2955,8 +2990,9 @@ select.form-input option{background:var(--bg2)}
       <textarea class="form-input" id="pub-contenido" rows="5" placeholder="Escribe el comunicado..."></textarea>
       <div id="pub-imgs-prev" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"></div>
       <label class="btn sm" style="margin-top:10px;cursor:pointer;display:inline-flex;align-items:center">🖼 Agregar fotos (hasta 4)<input id="pub-imgs-input" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none" onchange="agregarImagenesPub(this)"></label>
-      <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:var(--text2)">
-        <input type="checkbox" id="pub-fijado"> Fijar arriba del muro
+      <label class="sw" for="pub-fijado" style="margin-top:8px;font-size:11px">
+        <input type="checkbox" id="pub-fijado">
+        <span class="sw-track"><span class="sw-thumb"></span></span>Fijar arriba del muro
       </label>
       <div class="form-err" id="err-publicacion" style="margin-top:8px">—</div>
     </div>
@@ -5307,6 +5343,81 @@ function esc(str){
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// COMPONENTES DE INTERACCIÓN — interruptores elásticos, pestañas
+// deslizantes y esqueletos de carga. Ver CSS .sw/.seg/.tab-ind/.skel.
+// ═══════════════════════════════════════════════════════════════════
+
+// Interruptor elástico (reemplaza <input type="checkbox"> suelto en ajustes on/off).
+// Conserva el mismo id/checked/onchange que un checkbox normal — todo el código que
+// lee `.checked` o hace onchange sigue funcionando igual, solo cambia el markup visual.
+function swHTML(id, label, checked, onchange, extraAttrs){
+  return `<label class="sw" for="${esc(id)}">
+    <input type="checkbox" id="${esc(id)}" ${checked ? 'checked' : ''} ${onchange ? `onchange="${onchange}"` : ''} ${extraAttrs || ''}>
+    <span class="sw-track"><span class="sw-thumb"></span></span>${label ? esc(label) : ''}
+  </label>`;
+}
+
+// Pestañas deslizantes tipo "pill" — control segmentado con indicador animado.
+// tabs: [[key,label], ...]; activeKey: key actual; onClickFn(key) debe devolver el
+// string del atributo onclick (p.ej. k => `irMantTab('${k}')`).
+function segHTML(tabs, activeKey, onClickFn){
+  return `<div class="seg">
+    <div class="seg-ind"></div>
+    ${tabs.map(([k, l]) => `<button type="button" class="seg-btn${k === activeKey ? ' active' : ''}" data-k="${esc(k)}" onclick="${onClickFn(k)}">${esc(l)}</button>`).join('')}
+  </div>`;
+}
+// Posiciona el indicador de TODAS las .seg presentes en el DOM sobre su .seg-btn.active.
+// Llamar vía requestAnimationFrame justo después de escribir el innerHTML con segHTML(),
+// y queda además enganchado a 'resize' más abajo para los contenedores con overflow-x.
+function segSync(){
+  document.querySelectorAll('.seg').forEach(box => {
+    const ind = box.querySelector('.seg-ind'), act = box.querySelector('.seg-btn.active');
+    if (!ind) return;
+    if (!act){ ind.style.opacity = '0'; return; }
+    ind.style.opacity = '1';
+    ind.style.width = act.offsetWidth + 'px';
+    ind.style.transform = `translateX(${act.offsetLeft}px)`;
+  });
+}
+window.addEventListener('resize', segSync);
+// Marca como activo el botón data-k=key dentro de #contId sin reconstruir el HTML (para
+// pestañas cuyo onclick solo cambia una variable de estado y repinta el panel, no la barra).
+function segMarcar(contId, key){
+  const box = document.getElementById(contId); if (!box) return;
+  box.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.k === String(key)));
+  requestAnimationFrame(segSync);
+}
+
+// Igual que segSync() pero para el subrayado deslizante de .tab-bar/.tab-item (Expediente).
+// Se llama pasando el <div class="tab-item"> recién activado.
+function tabIndSync(el){
+  if (!el) return;
+  const bar = el.closest('.tab-bar'); if (!bar) return;
+  let ind = bar.querySelector('.tab-ind');
+  if (!ind){ ind = document.createElement('div'); ind.className = 'tab-ind'; bar.prepend(ind); }
+  ind.style.width = el.offsetWidth + 'px';
+  ind.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+window.addEventListener('resize', () => tabIndSync(document.querySelector('.tab-bar .tab-item.active')));
+
+// Esqueletos de carga — placeholder con brillo mientras llegan los datos de Supabase.
+// Se escriben de inmediato (antes del await/Promise.all) en el contenedor que luego
+// reemplaza el propio render con los datos reales.
+function skelLines(n){
+  n = n || 3;
+  return `<div style="padding:4px 0">` + Array.from({ length:n }).map((_, i) =>
+    `<div class="skel skel-line" style="width:${i === n - 1 ? '55%' : '92%'}"></div>`).join('') + `</div>`;
+}
+function skelCards(n){
+  n = n || 3;
+  return Array.from({ length:n }).map(() => `<div class="skel-card">
+    <div class="skel skel-line" style="width:40%;height:13px"></div>
+    <div class="skel skel-line" style="width:85%"></div>
+    <div class="skel skel-line" style="width:60%;margin-bottom:0"></div>
+  </div>`).join('');
+}
+
 // Parse de fecha YYYY-MM-DD en zona LOCAL (new Date(string) usa UTC y
 // desfasa un día en México). Crítico para cálculo de vigencias.
 function parseFecha(str){
@@ -6050,7 +6161,7 @@ function manualMarcarVisto(){ const m = window._MAN; if (!m) return; _manLS('man
 function manualZoom(src){ const z = document.createElement('div'); z.className = 'man-zoom'; z.innerHTML = `<img src="${src}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
 async function renderManual(){
   const cont = document.getElementById('man-contenido'); if (!cont) return;
-  cont.innerHTML = '<div class="empty-sub" style="padding:30px">Cargando tu manual…</div>';
+  cont.innerHTML = skelCards(2);
   const M = await manualCargar(); const k = manualClave(); const P = M && M.perfiles && (M.perfiles[k] || M.perfiles[currentUser.role]);
   if (!P){ cont.innerHTML = '<div class="empty-sub" style="padding:30px">Tu manual se está preparando. Vuelve pronto.</div>'; return; }
   const nov = (M.novedades || []).filter(n => !n.perfiles || n.perfiles.includes(k) || n.perfiles.includes(currentUser.role)).slice(0, 4);
@@ -6791,6 +6902,7 @@ async function errorFuncion(error, data){
 async function renderUsuariosConfig(){
   const cont = document.getElementById('cfg-usuarios-list');
   if (!cont) return;
+  cont.innerHTML = skelCards(3);
   const { data: usuariosTodos, error } = await sb.from('profiles').select('*').order('nombre');
   if (error){ cont.innerHTML = '<div class="empty" style="padding:24px">Error al cargar cuentas</div>'; return; }
   /* Filtro por tipo de colaborador al que está ligada la cuenta (según el puesto de su expediente) */
@@ -7221,7 +7333,7 @@ async function abrirMiembrosGrupo(){
     const disponibles = Object.values(AV.dir).filter(u => !idsAct.has(u.id)).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
     const opts = disponibles.map(u => `<label style="display:flex;gap:8px;align-items:center;padding:4px 0;font-size:12px"><input type="checkbox" class="grp-add" value="${u.id}"> ${esc(u.nombre || '')}</label>`).join('');
     return `<label class="form-lbl" style="margin-top:10px">Agregar</label><div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px">${opts || '<div class="empty-sub">Ya están todos</div>'}</div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:2px;font-size:12px"><input type="checkbox" id="grp-renombrar-chk" onchange="document.getElementById('grp-renombrar-wrap').style.display=this.checked?'block':'none'"> Renombrar grupo</label>
+      <div style="margin-top:2px">${swHTML('grp-renombrar-chk', 'Renombrar grupo', false, `document.getElementById('grp-renombrar-wrap').style.display=this.checked?'block':'none'`)}</div>
       <div id="grp-renombrar-wrap" style="display:none">${finCampo('Nuevo nombre', 'grp-nuevo-nombre', 'text', g.nombre, 'maxlength="80"')}</div>`;
   })() : '';
   finModal('Miembros de "' + g.nombre + '"',
@@ -7715,8 +7827,9 @@ async function finCargar(){
 async function renderFinanzas(){
   const tabs = finTabs();
   if (!tabs.some(t => t[0] === FIN.tab)) FIN.tab = 'resumen';
-  document.getElementById('fin-tabs').innerHTML = tabs.map(([k, l]) => `<button class="btn ${FIN.tab === k ? 'primary' : ''}" onclick="finIr('${k}')">${l}</button>`).join('');
-  document.getElementById('fin-body').innerHTML = '<div class="empty-sub" style="padding:20px">Cargando…</div>';
+  document.getElementById('fin-tabs').innerHTML = segHTML(tabs, FIN.tab, k => `finIr('${k}')`);
+  requestAnimationFrame(segSync);
+  document.getElementById('fin-body').innerHTML = skelCards(4);
   await finCargar();
   finPintar();
   const R = finRol();
@@ -8024,6 +8137,7 @@ async function cmAbrirPeriodo(){
 }
 function cmSitio(){ return CM.sitios.find(s => s.id === CM.sitioId) || {}; }
 async function cmCargarPeriodo(){
+  document.getElementById('cm-body').innerHTML = skelCards(3);
   const [c, p, r, v] = await Promise.all([
     sb.from('conciliacion_meli_costos').select('*').eq('periodo_id', CM.periodo.id).order('orden'),
     sb.from('conciliacion_meli_precios_valorizables').select('*').eq('periodo_id', CM.periodo.id),
@@ -8032,8 +8146,10 @@ async function cmCargarPeriodo(){
   ]);
   CM.costos = c.data || []; CM.precios = p.data || []; CM.retiros = r.data || []; CM.valorizables = v.data || [];
   document.getElementById('cm-tabs').style.display = 'flex';
-  document.getElementById('cm-tabs').innerHTML = [['retiros','Retiros'],['valorizables','Valorizables'],['costos','Costo de servicio'],['resumen','Resumen']]
-    .map(([k,l]) => `<button class="btn ${CM.tab===k?'primary':''}" onclick="CM.tab='${k}';cmPintar()">${l}</button>`).join('');
+  document.getElementById('cm-tabs').innerHTML = segHTML(
+    [['retiros','Retiros'],['valorizables','Valorizables'],['costos','Costo de servicio'],['resumen','Resumen']],
+    CM.tab, k => `CM.tab='${k}';segMarcar('cm-tabs','${k}');cmPintar()`);
+  requestAnimationFrame(segSync);
   cmPintarSelector();
   cmPintar();
 }
@@ -8884,6 +9000,7 @@ async function abrirAvisosMobile(){
 }
 async function renderAvisosMobileAdmin(){
   const cont = document.getElementById('avisos-mobile-list'); if (!cont) return;
+  cont.innerHTML = skelLines(2);
   const list = await avisosMobileListar();
   cont.innerHTML = list.length ? list.map(a => `
     <div class="panel" style="padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center">
@@ -9753,6 +9870,7 @@ function permisoRows(rows){
 async function renderPermisos(){
   // Precarga masiva de TAGs — para que esta vista no dependa de haber
   // visitado antes el expediente de cada unidad individualmente.
+  const actBodyInicial = document.getElementById('permisos-activos-body'); if (actBodyInicial) actBodyInicial.innerHTML = skelCards(3);
   const { data: todosTags } = await sb.from('unidad_tags').select('*');
   (todosTags||[]).forEach(t=>{
     const key = `unidad-${t.unidad_id}-${t.slot === 'tagcomb' ? 'TAG (Combustible)' : 'TAG (Casetas)'}`;
@@ -10284,6 +10402,7 @@ async function renderSolicitudesConfig(){
   const badge = document.getElementById('solicitudes-badge');
   if (!panel || !cont) return;
   if (currentUser?.role !== 'direccion_ceo'){ panel.style.display='none'; return; }
+  panel.style.display = 'block'; cont.innerHTML = skelCards(2);
   const { data, error } = await sb.from('solicitudes_cuenta').select('*').eq('estado','pendiente').order('created_at');
   if (error){ panel.style.display='none'; return; }
   panel.style.display = 'block';
@@ -10400,6 +10519,7 @@ async function renderBugsConfig(){
   const badge = document.getElementById('bugs-badge');
   if (!panel || !cont) return;
   if (currentUser?.role !== 'direccion_ceo'){ panel.style.display='none'; return; }
+  panel.style.display = 'block'; cont.innerHTML = skelCards(2);
   const { data, error } = await sb.from('reportes_bug').select('*').eq('estado','abierto').order('created_at');
   if (error){ panel.style.display='none'; return; }
   panel.style.display = 'block';
@@ -10456,7 +10576,7 @@ async function renderAnaliticaConfig(){
   if (!panel || !cont) return;
   if (currentUser?.role !== 'direccion_ceo'){ panel.style.display='none'; return; }
   panel.style.display = 'block';
-
+  cont.innerHTML = skelCards(3);
   const desde = new Date(); desde.setDate(desde.getDate()-90);
   const { data, error } = await sb.from('eventos_uso').select('accion,modulo,duracion_seg')
     .gte('created_at', desde.toISOString());
@@ -10668,6 +10788,7 @@ function abrirExpedienteColab(id){
   }
   renderExpDocs(); renderExpAsis(); renderExpHist(); renderExpActas(); renderExpHorario(); renderExpVac(); renderExpKpiReportes(); renderExpCuenta(c);
   nav('expediente', null);
+  requestAnimationFrame(() => tabIndSync(document.querySelector('.tab-bar .tab-item.active')));
   document.getElementById('tb-crumb').textContent = '/ ' + c.nombre;
   expTab('datos', document.querySelector('.tab-item'));
 }
@@ -10891,6 +11012,7 @@ function expTab(tab, el){
   document.querySelectorAll('.tab-panel').forEach(t=>t.classList.remove('active'));
   if (el) el.classList.add('active');
   document.getElementById('exp-tab-'+tab).classList.add('active');
+  tabIndSync(el || document.querySelector('.tab-bar .tab-item.active'));
 }
 
 async function guardarObservacionesColab(){
@@ -12203,7 +12325,7 @@ async function renderExpActas(){
   const visible = puedeVerActasColab(c);
   if (tabBtn) tabBtn.classList.toggle('hidden-by-role', !visible);
   if (!visible){ cont.innerHTML = ''; return; }
-
+  cont.innerHTML = skelLines(3);
   const { data, error } = await sb.from('actas').select('*').eq('colaborador_id', c.id).order('fecha', { ascending:false });
   if (error){ cont.innerHTML = '<div class="empty" style="padding:32px">Error al cargar actas</div>'; return; }
   const lista = (data||[]).map(a=>({
@@ -12592,6 +12714,7 @@ async function renderFirmaEstado(){
   if (!cont) return;
   const semanaIso = fmtDate(currentSemana);
   const siteId = currentSiteId || null;
+  cont.innerHTML = skelLines(1);
   let q = sb.from('firmas_semana').select('*').eq('semana_iso', semanaIso);
   q = siteId ? q.eq('site_id', siteId) : q.is('site_id', null);
   const { data } = await q.maybeSingle();
@@ -12642,9 +12765,10 @@ async function renderAsistenciaTabs(){
   const tabs = asisTabsDisponibles();
   if (!tabs.some(t => t[0] === ASIS_TAB.tab)) ASIS_TAB.tab = (tabs[0] || [])[0] || 'semana';
   const tabsEl = document.getElementById('asis-tabs');
-  if (tabsEl) tabsEl.innerHTML = tabs.length > 1
-    ? tabs.map(([k,l]) => `<button class="btn ${ASIS_TAB.tab===k?'primary':''}" onclick="irAsisTab('${k}')">${l}</button>`).join('')
-    : '';
+  if (tabsEl){
+    tabsEl.innerHTML = tabs.length > 1 ? segHTML(tabs, ASIS_TAB.tab, k => `irAsisTab('${k}')`) : '';
+    requestAnimationFrame(segSync);
+  }
   ['semana','equipo'].forEach(k => {
     const el = document.getElementById('asis-pane-' + k);
     if (el) el.style.display = (k === ASIS_TAB.tab) ? '' : 'none';
@@ -12740,6 +12864,7 @@ function abrirDiasOficiales(){
 }
 function dofCambiarAnio(n){ _dofAnio += n; renderDiasOficiales(); }
 async function renderDiasOficiales(){
+  const dofInicial = document.getElementById('dof-list'); if (dofInicial) dofInicial.innerHTML = skelLines(3);
   await cargarDiasOficiales();
   const esDir = currentUser.role === 'direccion_ceo', mes = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], dia = ['dom','lun','mar','mié','jue','vie','sáb'];
   document.getElementById('dof-anio').textContent = _dofAnio;
@@ -13614,6 +13739,7 @@ async function renderProcesos(){
   // mantenimiento, chofer (operativos de campo), monitoreo, she.
   const SOLO_LECTURA_PROCESOS = ['administrativo','mantenimiento','chofer','monitoreo','she'];
   const bnp=document.getElementById('btn-nuevo-proceso'); if(bnp) bnp.style.display = SOLO_LECTURA_PROCESOS.includes(currentUser.role) ? 'none' : '';
+  if (cont) cont.innerHTML = skelCards(3);
   const { data, error } = await sb.from('procesos').select('*').order('area').order('created_at', { ascending:false });
   if (error){ cont.innerHTML = '<div class="empty" style="padding:24px">Error al cargar procesos</div>'; return; }
   if (!data || !data.length){
@@ -13636,6 +13762,7 @@ function abrirProceso(id){ PROCESO_SEL = id; nav('procesodetalle', null); }
 async function renderProcesoDetalle(){
   const titEl = document.getElementById('proceso-detalle-titulo');
   const cont = document.getElementById('proceso-detalle-body');
+  if (cont) cont.innerHTML = skelLines(4);
   const { data: p, error } = await sb.from('procesos').select('*').eq('id', PROCESO_SEL).single();
   if (error || !p){ toast('Proceso no encontrado','error'); return nav('procesos', null); }
   const esRhODireccion = currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
@@ -13753,7 +13880,7 @@ async function renderAjustes(){
     cont.innerHTML = '<div class="empty-sub" style="padding:8px 0">Tu cuenta todavía no está ligada a tu expediente de Personal. Pide a Recursos Humanos que la vincule para poder cargar tus documentos.</div>';
     return;
   }
-  cont.innerHTML = '<div class="empty-sub">Cargando…</div>';
+  cont.innerHTML = skelLines(3);
   const [d, p] = await Promise.all([ sb.rpc('mis_documentos'), sb.rpc('mis_datos_personales') ]);
   MD.docs = {}; (d.data || []).forEach(x => MD.docs[x.tipo_documento] = x);
   MD.datos = (p.data || [])[0] || {};
@@ -14077,6 +14204,7 @@ function combOpcionesUnidad(){
 }
 
 async function renderCombustible(){
+  const cbInicial = document.getElementById('comb-body'); if (cbInicial) cbInicial.innerHTML = skelCards(3);
   await cargarEstacionesCombustible();
   // RLS ya decide qué filas llegan (el chofer solo ve las de su unidad); esta consulta
   // simplemente pide "todo lo que me dejen ver", ordenado de la más reciente a la más vieja.
@@ -14210,9 +14338,7 @@ async function abrirNuevaAutorizacionCombustible(){
     ${finCampo('Operador (quien carga)', 'ca-operador', 'text', '')}
     ${finCampo('Supervisor que autoriza', 'ca-supervisor', 'text', currentUser.name)}
     ${finCampo('Odómetro inicial (km)', 'ca-odo', 'number', '', 'min="0"')}
-    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);margin:-6px 0 10px">
-      <input type="checkbox" id="ca-odo-nd" onchange="document.getElementById('ca-odo').disabled=this.checked">Odómetro no disponible
-    </label>
+    <div style="margin:-6px 0 10px">${swHTML('ca-odo-nd', 'Odómetro no disponible', false, `document.getElementById('ca-odo').disabled=this.checked`)}</div>
     ${finCampo('Litros autorizados *', 'ca-litros', 'number', '', 'min="1"')}
     <div style="display:flex;gap:10px">
       <div style="flex:1">${finCampo('Hora inicio de ventana', 'ca-hora-ini', 'time', '')}</div>
@@ -14269,9 +14395,7 @@ function abrirConfirmarCombustible(id){
     ${finCampo('Folio / ticket de la estación *', 'cc-folio', 'text', a.folio_ticket || a.esp_folio_ticket || '')}
     ${finCampo('Litros confirmados (real cargado) *', 'cc-litros', 'number', a.litros_confirmados ?? a.litros_autorizados ?? '', 'step="0.01" min="0"')}
     ${finCampo('Kilometraje confirmado', 'cc-km', 'number', a.km_confirmado ?? '', `min="0"${a.km_no_disponible ? ' disabled' : ''}`)}
-    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);margin:-6px 0 10px">
-      <input type="checkbox" id="cc-km-nd" ${a.km_no_disponible?'checked':''} onchange="document.getElementById('cc-km').disabled=this.checked">Kilometraje no disponible
-    </label>`;
+    <div style="margin:-6px 0 10px">${swHTML('cc-km-nd', 'Kilometraje no disponible', a.km_no_disponible, `document.getElementById('cc-km').disabled=this.checked`)}</div>`;
   finModal('Confirmar carga · ' + (a.folio||'—'), cuerpo, () => guardarConfirmacionCombustible(a.id), 'Confirmar');
 }
 
@@ -14446,6 +14570,7 @@ async function guardarAjusteClasificacion(id){
 }
 
 async function renderBandeja(){
+  const bandInicial = document.getElementById('band-body'); if (bandInicial) bandInicial.innerHTML = skelCards(4);
   const { data, error } = await sb.from('monitoreo_hallazgos').select('*').order('detectado_en', { ascending:false });
   if (error){ toast('Error cargando la bandeja: '+error.message, 'error'); return; }
   BAND.lista = data || [];
@@ -14593,9 +14718,7 @@ async function abrirNuevoHallazgo(){
       <option value="multa">Multa</option>
     </select>
     <div id="nh-choque-wrap" style="margin:-4px 0 10px">
-      <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text2)">
-        <input type="checkbox" id="nh-choque">Es un choque / colisión (se notifica a SHE automáticamente)
-      </label>
+      ${swHTML('nh-choque', 'Es un choque / colisión (se notifica a SHE automáticamente)', false, '')}
     </div>
     <label class="form-lbl">Unidad *</label>
     <select class="form-input" id="nh-unidad" style="margin-bottom:10px">
@@ -14770,7 +14893,7 @@ async function renderInformeMonitoreo(){
   const inicioSemana = new Date(hoy); inicioSemana.setDate(hoy.getDate() - ((hoy.getDay()+6)%7)); inicioSemana.setHours(0,0,0,0);
   const rangoEl = document.getElementById('band-informe-rango');
   if (rangoEl) rangoEl.textContent = `Semana del ${inicioSemana.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})} al ${hoy.toLocaleDateString('es-MX',{day:'2-digit',month:'short'})}`;
-
+  cont.innerHTML = skelLines(3);
   const { data, error } = await sb.from('monitoreo_hallazgos').select('*').gte('detectado_en', inicioSemana.toISOString());
   if (error){ cont.innerHTML = `<div class="form-err show">Error cargando el informe: ${esc(error.message)}</div>`; return; }
   const lista = data || [];
@@ -14834,6 +14957,7 @@ async function renderCasetas(){
     sel.dataset.listo = '1';
   }
   const semana = sel ? sel.value : caseLunes(new Date());
+  const caseBodyInicial = document.getElementById('case-body'); if (caseBodyInicial) caseBodyInicial.innerHTML = skelLines(4);
   const { data, error } = await sb.from('casetas_semanal').select('*').eq('semana_inicio', semana);
   if (error){ toast('Error cargando casetas: '+error.message, 'error'); return; }
   CASE.lista = data || [];
@@ -14942,6 +15066,7 @@ function bandVista(v){
 
 async function renderReportesMonitoreo(){
   RPM.cargado = true;
+  const rpmInicial = document.getElementById('rpm-body'); if (rpmInicial) rpmInicial.innerHTML = skelCards(3);
   if (!DB.areas || !DB.areas.length) await cargarAreasSupabase();
   const { data, error } = await sb.from('monitoreo_reportes')
     .select('id,folio,titulo,grado_atencion,unidad_id,area_destino_id,estado,fecha_primer_incidente,atendido_en,cerrado_en,creado_por_nombre,created_at,monitoreo_reportes_destinatarios(count)')
@@ -15128,7 +15253,7 @@ async function renderMuro(){
   renderAvisoAsistenciaMuro();
   renderLogrosMuro();
   await renderCelebracionesMuro();
-
+  const muroListInicial = document.getElementById('muro-list'); if (muroListInicial) muroListInicial.innerHTML = skelCards(2);
   const [{ data: pubs }, { data: reacciones }, { data: comentarios }] = await Promise.all([
     sb.from('publicaciones').select('*').order('created_at', { ascending:false }),
     sb.from('publicacion_reacciones').select('*'),
@@ -15378,6 +15503,7 @@ async function renderSeg(){
   const exd = document.getElementById('seg-extra');
   if (SHE.sub !== 'rep'){ cont.style.display = 'none'; exd.style.display = 'block'; return sheRenderSub(); }
   cont.style.display = 'block'; exd.style.display = 'none';
+  cont.innerHTML = skelCards(3);
   const [rp, av, vig, alr, sal, inv] = await Promise.all([
     sb.from('she_reportes').select('*').order('created_at', { ascending:false }).limit(200),
     sb.from('she_avisos').select('*').order('created_at', { ascending:false }).limit(20),
@@ -15438,7 +15564,7 @@ async function sheNuevoReporte(){
     + '<div class="sem-hint" id="sr-sem-hint"></div>'
     + `<label class="form-lbl req">Bodega, site o sitio de trabajo</label><input class="form-input" id="sr-lugar" list="sr-lugares" maxlength="200" placeholder="Ej. BIONAVE-03, Nave 1 Congreso…" style="margin-bottom:10px"><datalist id="sr-lugares">${opts}</datalist>`
     + finArea('¿Qué pasó o qué viste?', 'sr-desc', '')
-    + `<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:10px"><input type="checkbox" id="sr-lesion"> Hubo personas lesionadas</label>`
+    + `<div style="margin-bottom:10px">${swHTML('sr-lesion', 'Hubo personas lesionadas', false, '')}</div>`
     + `<label class="form-lbl">Fotos (hasta 3)</label><input class="form-input" type="file" id="sr-fotos" accept="image/jpeg,image/png,image/webp" multiple style="margin-bottom:10px">`
     + `<button class="btn sm" type="button" onclick="sheUbicacion()">Agregar mi ubicación</button> <span id="sr-pos" style="font-size:11px;color:var(--text3)">Opcional</span>`,
     sheEnviarReporte, 'Enviar reporte');
@@ -15490,7 +15616,7 @@ function sheGestionar(id){
     finSelect('Semáforo', 'sg-sem', [['verde', 'Verde'], ['amarillo', 'Amarillo'], ['rojo', 'Rojo']], r.semaforo)
     + finSelect('Estatus', 'sg-est', Object.entries(SHE_EST), r.estatus)
     + finArea('Acción correctiva', 'sg-acc', r.accion_correctiva || '')
-    + `<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:10px"><input type="checkbox" id="sg-les" ${r.hubo_lesionados ? 'checked' : ''}> Hubo personas lesionadas</label>`
+    + `<div style="margin-bottom:10px">${swHTML('sg-les', 'Hubo personas lesionadas', r.hubo_lesionados, '')}</div>`
     + `<div style="font-size:11px;font-weight:700;margin:4px 0 6px">Datos de salud (solo SHE, RH y Dirección)</div>`
     + finCampo('Persona lesionada', 'sg-lesionado', 'text', s.lesionado || '', 'maxlength="160"')
     + finCampo('Lesión', 'sg-lesion', 'text', s.lesion || '', 'maxlength="300"')
@@ -16034,6 +16160,7 @@ function prevDias(siguienteStr){
 
 async function renderPreventivo(){
   const cont = document.getElementById('prev-body'); if (!cont) return;
+  cont.innerHTML = skelCards(3);
   const [pv, uni] = await Promise.all([
     sb.from('bg_preventivos').select('*'),
     sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak')
@@ -16375,9 +16502,10 @@ async function renderMantenimientoTabs(){
   const tabs = mantTabsDisponibles();
   if (!tabs.some(t => t[0] === MANT_TAB.tab)) MANT_TAB.tab = (tabs[0] || [])[0] || 'general';
   const tabsEl = document.getElementById('mant-tabs');
-  if (tabsEl) tabsEl.innerHTML = tabs.length > 1
-    ? tabs.map(([k,l]) => `<button class="btn ${MANT_TAB.tab===k?'primary':''}" onclick="irMantTab('${k}')">${l}</button>`).join('')
-    : '';
+  if (tabsEl){
+    tabsEl.innerHTML = tabs.length > 1 ? segHTML(tabs, MANT_TAB.tab, k => `irMantTab('${k}')`) : '';
+    requestAnimationFrame(segSync);
+  }
   ['general','preventivo','combustible'].forEach(k => {
     const el = document.getElementById('mant-pane-' + k);
     if (el) el.style.display = (k === MANT_TAB.tab) ? '' : 'none';
@@ -16389,6 +16517,7 @@ async function renderMantenimientoTabs(){
 
 async function renderMantenimiento(){
   const cont = document.getElementById('mant-body'); if (!cont) return;
+  cont.innerHTML = skelCards(3);
   const ger = mantEsGerencia();
   if (ger){ try { await sb.rpc('mant_aplicar_vencidos'); } catch(e){} }
   const [inf, uni, lav, sol, cie, reg] = await Promise.all([
@@ -17277,6 +17406,7 @@ function scoreAlertaAtender(id){
 }
 async function renderInsignias(sinEvaluar){
   const cont = document.getElementById('ins-body'); if (!cont) return;
+  cont.innerHTML = skelCards(3);
   if (!sinEvaluar) await insigniasEvaluar(true);
   const equipoOk = currentUser.role === 'supervisor' || currentUser.role === 'supervisor_regional' || currentUser.role === 'rh' || opEsDireccion();
   const [lg, d, eq, al] = await Promise.all([
@@ -17338,6 +17468,7 @@ function solPuedeResolver(ap){
 }
 async function renderSolicitudes(){
   const cont = document.getElementById('sol-body'); if (!cont) return;
+  cont.innerHTML = skelCards(3);
   const { data, error } = await sb.from('solicitudes_op').select('*').order('created_at', { ascending:false }).limit(150);
   if (error){ cont.innerHTML = `<div class="empty-sub" style="padding:20px">No se pudieron cargar las solicitudes.</div>`; return; }
   SOL.lista = data || [];
@@ -17412,6 +17543,7 @@ function solNuevaEquipo(){
    a la página general de Solicitudes a revisarlas. */
 async function renderSolicitudesEquipo(){
   const cont = document.getElementById('sol-equipo-body'); if (!cont) return;
+  cont.innerHTML = skelCards(2);
   const { data, error } = await sb.from('solicitudes_op').select('*').eq('tipo', 'equipo_movil').order('created_at', { ascending:false }).limit(50);
   if (error){ cont.innerHTML = '<div class="empty-sub" style="padding:16px">No se pudieron cargar las solicitudes.</div>'; return; }
   const lista = data || [];
@@ -18433,6 +18565,7 @@ async function renderMiAsistencia(){
     hoyEl.innerHTML = '<div class="empty-sub" style="padding:10px">Tu cuenta todavía no está ligada a tu expediente de Personal. Pide a RH que la vincule para poder registrar tu asistencia.</div>';
     hist.innerHTML = ''; return;
   }
+  hoyEl.innerHTML = skelLines(2); hist.innerHTML = skelCards(2);
   const [{ data: rows }, { data: hs }] = await Promise.all([
     sb.from('asistencias').select('*').eq('colaborador_id', currentUser.colaboradorId).order('fecha', { ascending:false }).limit(150),
     sb.from('horarios_asistencia').select('*')
@@ -18550,6 +18683,7 @@ async function renderHorariosConfig(){
   const cont = document.getElementById('cfg-horarios-list'); if (!cont) return;
   const esRH = puedeEditarHorarios();
   const btn = document.getElementById('btn-horario-nuevo'); if (btn) btn.style.display = esRH ? '' : 'none';
+  cont.innerHTML = skelLines(4);
   const { data, error } = await sb.from('horarios_asistencia').select('*');
   if (error){ cont.innerHTML = '<div class="empty-sub">No se pudieron cargar los horarios</div>'; return; }
   const dias = h => (h.dias||[]).sort().map(d => DIAS_LBL[d] + ((h.entradas_dia||{})[d] ? ' ' + String(h.entradas_dia[d]).slice(0,5) : '')).join(' · ');
@@ -18868,6 +19002,7 @@ async function renderRutas(){
 async function rtCargarHistorial(){
   const cont = document.getElementById('rt-historial'); if (!cont) return;
   if (rtEsOperativo()){ cont.innerHTML = ''; return; }
+  cont.innerHTML = skelLines(2);
   const desde = new Date(Date.now() - 90*864e5).toLocaleDateString('en-CA', { timeZone:TZ_MX });
   const { data, error } = await sb.from('ordenes_servicio').select('fecha,ruta_nombre,creado_por,estado')
     .gte('fecha', desde).neq('estado','anulada').order('fecha', { ascending:false }).limit(5000);
@@ -19612,6 +19747,7 @@ function abrirChatCon(id, nombre){
 const MP = { mes:null };
 function mpPuedeVerBono(){ return !!currentUser && ['supervisor','supervisor_regional','rh','direccion_ceo'].includes(currentUser.role); }
 async function renderMiPerfil(){
+  const mpCabInicial = document.getElementById('mp-cabecera'); if (mpCabInicial) mpCabInicial.innerHTML = skelLines(2);
   const { data: perfil } = await sb.from('profiles').select('usuario,correo_contacto').eq('id', currentUser.userId).single();
   const rol = (ROLES[currentUser.role] || {}).label || currentUser.role;
   document.getElementById('mp-cabecera').innerHTML = `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
@@ -19713,6 +19849,7 @@ async function renderEquipoAsistencia(){
   if (!['rh','direccion_ceo'].includes(currentUser.role)) return;
   const fEl = document.getElementById('eq-fecha'); if (!fEl.value) fEl.value = hoyLocal();
   const fecha = fEl.value, hoyD = fechaDe(fecha), ini = ymd(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1));
+  const eqListaInicial = document.getElementById('eq-lista'); if (eqListaInicial) eqListaInicial.innerHTML = skelLines(5);
   const [{ data: dia }, { data: mes }, { data: hs }] = await Promise.all([
     sb.from('asistencias').select('*').eq('fecha', fecha),
     sb.from('asistencias').select('colaborador_id,estado_puntualidad,hora_entrada').gte('fecha', ini).lte('fecha', fecha),
@@ -19935,7 +20072,7 @@ async function renderGeocercas(){
 
   Object.values(_geoMapas).forEach(m => { try{ m.remove(); }catch(e){} });
   Object.keys(_geoMapas).forEach(k => delete _geoMapas[k]);
-
+  cont.innerHTML = skelCards(2);
   const esRHoDireccion = ['direccion_ceo','rh'].includes(currentUser.role);
   const [{ data: sites }, { data: sedesS }] = await Promise.all([
     sb.from('sites').select('id,nombre,lat,lng').order('nombre'),
@@ -20131,6 +20268,7 @@ async function renderGeoClientesPanel(){
   const cont = document.getElementById('geocc-resumen');
   if (!cont || !puedeConfigurarGeocercas()) return;
   if (!_geoccCargado){
+    cont.innerHTML = skelLines(3);
     const { data, error } = await sb.from('ruta_clientes')
       .select('id, nombre, direccion, ruta_id, geo_lat, geo_lng, geo_radio_m, geo_estado, geo_fuente, rutas(nombre)')
       .order('nombre');
