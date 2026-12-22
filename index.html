@@ -14526,9 +14526,13 @@ async function cargarPersonasBandeja(){
   BAND.personas = data || [];
   return BAND.personas;
 }
-// Supervisor Regional queda fuera: ya no ve la Bandeja (8-dic-2026), así que no tiene caso
-// poder asignarle un hallazgo que nunca podrá atender desde la app.
-function bandOpcionesPersonas(){ return BAND.personas.filter(p => p.role !== 'supervisor_regional').map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
+// Quién puede quedar como responsable de un hallazgo (22-dic-2026, corregido a pedido de
+// Marco): solo gerentes/supervisores (rol 'supervisor', ambos niveles), Dirección/CEO, RH
+// o SHE — antes el filtro solo excluía a Supervisor Regional y dejaba pasar por error
+// roles operativos como Monitoreo, Mantenimiento, Administrativo, etc., que no deben
+// recibir hallazgos asignados.
+const BAND_ROLES_RESPONSABLE = ['supervisor', 'direccion_ceo', 'rh', 'she'];
+function bandOpcionesPersonas(){ return BAND.personas.filter(p => BAND_ROLES_RESPONSABLE.includes(p.role)).map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
 function bandOpcionesGerenteOperativo(){
   return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'gerente').map(p => [p.id, p.nombre]);
 }
