@@ -14521,7 +14521,12 @@ async function cargarPersonasBandeja(){
   // 'operativo' = Supervisor Operativo (ej. José Juan Hernández). Antes de esto ambos
   // puestos eran indistinguibles por consulta — por eso el selector de mantenimiento mostraba
   // "cualquier activo" en vez de los dos puestos correctos.
-  const { data, error } = await sb.from('profiles').select('id,nombre,role,supervisor_nivel').eq('activo', true).order('nombre');
+  // 22-dic-2026: antes esto leía profiles directo — funcionaba para Marco/RH (la política de
+  // profiles les deja ver a todos) pero cualquier otra cuenta (Monitoreo, Supervisor, SHE…)
+  // solo podía ver SU PROPIA fila, así que el selector de responsable les aparecía vacío o con
+  // un solo nombre (el suyo). personas_asignables_hallazgo() es una función de BD que sí puede
+  // ver a todos los elegibles y regresa solo lo necesario (no expone correo, avatar, etc.).
+  const { data, error } = await sb.rpc('personas_asignables_hallazgo');
   if (error){ toast('Error cargando personas: '+error.message, 'error'); return []; }
   BAND.personas = data || [];
   return BAND.personas;
