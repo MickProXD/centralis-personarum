@@ -15175,12 +15175,17 @@ async function abrirNuevoReporteMonitoreo(){
       <input class="search-input" id="rpm-buscar-personal" placeholder="Buscar por nombre…" oninput="rpmBuscarPersonal(this.value)" style="width:100%;margin-bottom:6px">
       <div id="rpm-personal-lista" style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px"></div>
     </div>
+    <label class="form-lbl">Evidencia <span style="font-weight:400;color:var(--text3)">(opcional — fotos JPG/PNG o video MP4, máx. 5 archivos)</span></label>
+    <input class="form-input" type="file" id="rpm-evidencia" accept="image/jpeg,image/png,image/webp,video/mp4" multiple style="margin-bottom:6px">
+    <div style="font-size:10.5px;color:var(--text3);margin:-2px 0 10px">Cada video máx. ${RPM_VIDEO_MAX_MB} MB — recorta o comprime el clip antes de subirlo si pesa más, para no saturar el almacenamiento.</div>
   `;
   rpmModal('Nuevo reporte de Monitoreo', cuerpo, async () => {
     const titulo = fv('rpm-titulo').trim();
     const areaSel = fv('rpm-area');
     if (!titulo) return rpmErr('Escribe un título');
     if (!areaSel) return rpmErr('Selecciona el área que debe atender');
+    const evidencia = await rpmSubirEvidencia();
+    if (evidencia === false) return false; // rpmSubirEvidencia ya mostró el error
     const { data, error } = await sb.rpc('monitoreo_crear_reporte', {
       p_titulo: titulo,
       p_cuerpo: fv('rpm-cuerpo').trim() || null,
@@ -15188,9 +15193,10 @@ async function abrirNuevoReporteMonitoreo(){
       p_grado_atencion: fv('rpm-grado') || 'medio',
       p_area_destino_id: areaSel,
       p_hallazgo_ids: Array.from(RPM.hSel),
-      p_destinatario_ids: Array.from(RPM.dSel)
+      p_destinatario_ids: Array.from(RPM.dSel),
+      p_evidencia: evidencia.length ? evidencia : null
     });
-    if (error) return rpmErr(error.message);
+    if (error){ if (evidencia.length) await sb.storage.from('monitoreo').remove(evidencia); return rpmErr(error.message); }
     await audit('monitoreo', `Reporte de Monitoreo generado: ${titulo}`, 'b');
     toast('Reporte creado', 'success');
     renderReportesMonitoreo();
@@ -15248,19 +15254,62 @@ function rpmRenderPersonal(){
 }
 function rpmToggleDestinatario(id, on){ on ? RPM.dSel.add(id) : RPM.dSel.delete(id); }
 
+/* Evidencia del reporte de Monitoreo: José Juan pidió (22-dic-2026) que el reporte acepte
+   fotos (jpg/png/webp) Y video (mp4), no solo imágenes. Marco pidió que los videos no
+   queden pesados para no saturar el almacenamiento — se validan aquí antes de subir
+   (y el bucket "monitoreo" también los rechaza si alguien se brinca esto). Las fotos se
+   recomprimen igual que en el resto de la app; el video se sube tal cual. */
+const RPM_VIDEO_MAX_MB = 25;
+async function rpmSubirEvidencia(){
+  const input = document.getElementById('rpm-evidencia');
+  const archivos = input ? [...(input.files || [])] : [];
+  if (!archivos.length) return [];
+  if (archivos.length > 5){ rpmErr('Máximo 5 archivos de evidencia'); return false; }
+  for (const f of archivos){
+    if (!/^(image\/(jpeg|png|webp)|video\/mp4)$/.test(f.type)){ rpmErr(`"${f.name}" no es JPG, PNG, WebP o MP4`); return false; }
+    if (/^video\//.test(f.type) && f.size > RPM_VIDEO_MAX_MB * 1024 * 1024){
+      rpmErr(`El video "${f.name}" pesa ${(f.size/1024/1024).toFixed(1)} MB; el máximo es ${RPM_VIDEO_MAX_MB} MB — recórtalo o comprímelo antes de subirlo`);
+      return false;
+    }
+  }
+  const idLocal = crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2));
+  const rutas = [];
+  try {
+    for (let i = 0; i < archivos.length; i++){
+      const f = archivos[i];
+      const esVideo = /^video\//.test(f.type);
+      const blob = esVideo ? f : await redimensionarImagen(f, 1600, 0.82, false);
+      const path = `${currentUser.userId}/reportes/${idLocal}/${Date.now()}-${i + 1}.${esVideo ? 'mp4' : 'jpg'}`;
+      rutas.push(await subirArchivoStorage('monitoreo', path, blob));
+    }
+  } catch(e){
+    if (rutas.length) await sb.storage.from('monitoreo').remove(rutas);
+    rpmErr('No se pudo subir la evidencia: ' + (e.message || e));
+    return false;
+  }
+  return rutas;
+}
+const rpmEvidenciaEsVideo = e => /\.mp4$/i.test(e);
+async function rpmVerEvidencia(path){
+  try { window.open(await urlFirmadaStorage('monitoreo', path, 120), '_blank'); }
+  catch(e){ toast('No se pudo abrir la evidencia: ' + (e.message || e), 'error'); }
+}
+
 async function rpmVerDetalle(id){
   const r = RPM.reportes.find(x => String(x.id) === String(id));
   if (!r) return;
   const [{ data: hs }, { data: ds }, { data: full }] = await Promise.all([
     sb.from('monitoreo_reportes_hallazgos').select('monitoreo_hallazgos(id,folio,titulo,origen,grado_atencion)').eq('reporte_id', id),
     sb.from('monitoreo_reportes_destinatarios').select('visto_en,profiles(id,nombre,role)').eq('reporte_id', id),
-    sb.from('monitoreo_reportes').select('cuerpo').eq('id', id).single()
+    sb.from('monitoreo_reportes').select('cuerpo,evidencia').eq('id', id).single()
   ]);
   const areaNom = (DB.areas.find(a=>String(a.id)===String(r.area_destino_id))||{}).nombre || '—';
   const puedeActuar = r.estado !== 'cerrado';
   const cuerpoHtml = `
     <div style="margin-bottom:10px;color:var(--text2);white-space:pre-wrap">${esc(full?.cuerpo || '—')}</div>
     <div style="font-size:11.5px;color:var(--text3);margin-bottom:10px">Área: <b>${esc(areaNom)}</b> · Creado por ${esc(r.creado_por_nombre||'—')} · ${opFechaHora(r.created_at)}</div>
+    ${full?.evidencia && full.evidencia.length ? `<div style="margin-bottom:6px"><b style="font-size:12px">Evidencia</b></div>
+    <div style="margin-bottom:12px">${full.evidencia.map(e=>`<div style="font-size:12px;padding:3px 0"><a href="#" onclick="rpmVerEvidencia('${e}');return false">${rpmEvidenciaEsVideo(e) ? '🎬 Ver video' : '📷 Ver foto'}</a></div>`).join('')}</div>` : ''}
     <div style="margin-bottom:6px"><b style="font-size:12px">Incidentes incluidos</b></div>
     <div style="margin-bottom:12px">${(hs||[]).map(x=>x.monitoreo_hallazgos).filter(Boolean).map(h=>`<div style="font-size:12px;padding:3px 0">· ${esc(h.folio)} — ${esc(h.titulo||'')}</div>`).join('') || '<div style="font-size:12px;color:var(--text3)">Ninguno ligado</div>'}</div>
     <div style="margin-bottom:6px"><b style="font-size:12px">Destinatarios</b></div>
