@@ -14527,11 +14527,11 @@ async function cargarPersonasBandeja(){
   return BAND.personas;
 }
 // Quién puede quedar como responsable de un hallazgo (22-dic-2026, corregido a pedido de
-// Marco): solo gerentes/supervisores (rol 'supervisor', ambos niveles), Dirección/CEO, RH
-// o SHE — antes el filtro solo excluía a Supervisor Regional y dejaba pasar por error
-// roles operativos como Monitoreo, Mantenimiento, Administrativo, etc., que no deben
-// recibir hallazgos asignados.
-const BAND_ROLES_RESPONSABLE = ['supervisor', 'direccion_ceo', 'rh', 'she'];
+// Marco): gerentes/supervisores (rol 'supervisor', ambos niveles), Dirección/CEO, RH, SHE
+// y Monitoreo (Marco: "cuando haya más gente en el área") — antes el filtro solo excluía
+// a Supervisor Regional y dejaba pasar por error otros roles operativos (Mantenimiento,
+// Administrativo, etc.) que no deben recibir hallazgos asignados.
+const BAND_ROLES_RESPONSABLE = ['supervisor', 'direccion_ceo', 'rh', 'she', 'monitoreo'];
 function bandOpcionesPersonas(){ return BAND.personas.filter(p => BAND_ROLES_RESPONSABLE.includes(p.role)).map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
 function bandOpcionesGerenteOperativo(){
   return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'gerente').map(p => [p.id, p.nombre]);
@@ -14802,11 +14802,7 @@ async function abrirNuevoHallazgo(){
     ${finCampo('Título *', 'nh-titulo', 'text', '', 'maxlength="120"')}
     ${finArea('Descripción / lo que viste en Samsara', 'nh-descripcion', '')}
     <div id="nh-resp-generico-wrap">
-      <label class="form-lbl">Responsable (opcional — se puede asignar después)</label>
-      <select class="form-input" id="nh-responsable" style="margin-bottom:10px">
-        <option value="">Sin asignar todavía</option>
-        ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
-      </select>
+      ${finBuscador('Responsable (opcional — se puede asignar después)', 'nh-responsable', personas, '', 'Buscar responsable…')}
     </div>
     <div id="nh-resp-mant-wrap" style="display:none">
       <label class="form-lbl">Gerente Operativo responsable *</label>
@@ -14873,12 +14869,9 @@ async function guardarNuevoHallazgo(){
 async function abrirAsignarHallazgo(id){
   await cargarPersonasBandeja();
   const personas = bandOpcionesPersonas();
-  const cuerpo = `
-    <label class="form-lbl">Responsable *</label>
-    <select class="form-input" id="ah-responsable" style="margin-bottom:10px">
-      <option value="">Selecciona…</option>
-      ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
-    </select>`;
+  // 22-dic-2026: buscador en vez de <select> plano — Marco pidió que, conforme crezca el
+  // área de Monitoreo (ya elegible como responsable), no se vuelva una lista interminable.
+  const cuerpo = finBuscador('Responsable *', 'ah-responsable', personas, '', 'Buscar responsable…');
   finModal('Asignar responsable', cuerpo, () => guardarAsignarHallazgo(id), 'Asignar');
 }
 async function guardarAsignarHallazgo(id){
