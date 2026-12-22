@@ -23,6 +23,11 @@
 <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+/* "Sensación nativa" (22-dic-2026, plan de app móvil): sin esto, dos gestos del navegador
+   delatan de inmediato que esto es una página web y no una app — el rebote de goma al
+   jalar más allá del principio/fin del scroll, y el resplandor azul/gris al tocar un botón. */
+html,body{overscroll-behavior:none}
+button,a,.btn,[onclick]{-webkit-tap-highlight-color:transparent}
 :root{
   /* ── Fondos: levemente más cálidos — menos azul-verdoso puro, más neutro oscuro
         Reduce el "efecto terminal" que fatiga después de 2+ horas             */
@@ -2095,6 +2100,7 @@ select.form-input option{background:var(--bg2)}
 
   <div id="page-miperfil" class="page fadein" style="max-width:720px;margin:0 auto">
     <div class="panel" style="padding:18px" id="mp-cabecera"></div>
+    <div id="mp-push" style="margin-top:12px"></div>
     <div id="mp-expediente"></div>
     <div id="mp-asistencia"></div>
     <div id="mp-score"></div>
@@ -5167,6 +5173,11 @@ const CAPS = {
    ═══════════════════════════════════════════════════════════════════ */
 const SUPABASE_URL = 'https://csjvexyodhoirjimjwrb.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_DUoYx9ZFV6pP_ryZ2g2tSg_1jPXeRZg';
+/* Llave pública VAPID de notificaciones push (22-dic-2026) — es pública por diseño, igual que
+   la llave anon de arriba: solo sirve para que el navegador verifique que el push viene de
+   nuestro servidor, no da ningún acceso. La llave PRIVADA vive solo en los secrets de la
+   función edge push-enviar, nunca aquí. */
+const VAPID_PUBLIC_KEY = 'BHmbgxUIQxKbAzLAU8huaPhUJ0ImYgfCTadm4zkv8k3q5ogMexKvwAQhnJyvH7j2qjjZHyyrONIoHPwxcdOYW90';
 /* ═══════════════════════════════════════════════════════════════════
    SENTRY — captura automática de errores técnicos
    No requiere que nadie note ni reporte el error manualmente.
@@ -9223,6 +9234,13 @@ function nav(page, el){
     }
     window._movPagPrev = page;
   }
+  // Historial del navegador (22-dic-2026, fase "sensación nativa" del plan de app móvil):
+  // antes nav() nunca tocaba history, así que dentro del TWA de Android el botón "atrás"
+  // no tenía nada que regresar y cerraba la app entera en vez de ir a la pantalla anterior
+  // — el tic más claro de "esto es un sitio web", no una app. Cada cambio de página real
+  // (no los que vienen de un propio "atrás") empuja un paso de historial; _navDesdeHistorial
+  // evita que al regresar se vuelva a empujar el mismo paso en bucle.
+  if (!window._navDesdeHistorial && history.state?.page !== page) history.pushState({ page }, '');
   const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page==='procesodetalle' ? 'procesos' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
@@ -14868,6 +14886,10 @@ async function guardarAsignarHallazgo(id){
   if (error) return finErr(error.message);
   await audit('monitoreo', `Hallazgo asignado a ${p?.nombre || r}`, 'b');
   toast('Responsable asignado', 'success');
+  // Primer disparador real de la Fase 1 de push (22-dic-2026): le llega al responsable un
+  // aviso del sistema operativo, no solo algo que vería si ya tuviera la Bandeja abierta.
+  const h = BAND.lista.find(x => x.id === id);
+  enviarPush(r, 'Hallazgo asignado', h?.titulo ? `Se te asignó: ${h.titulo}` : 'Se te asignó un hallazgo en la Bandeja de Monitoreo', 'bandeja');
   renderBandeja();
 }
 
@@ -19869,6 +19891,86 @@ function abrirChatCon(id, nombre){
    ═══════════════════════════════════════════════════════════════════ */
 const MP = { mes:null };
 function mpPuedeVerBono(){ return !!currentUser && ['supervisor','supervisor_regional','rh','direccion_ceo'].includes(currentUser.role); }
+/* ═══════════════════════════════════════════════════════════════════
+   NOTIFICACIONES PUSH — Fase 1 del plan de app móvil (22-dic-2026)
+   Tarjeta en "Mi perfil" para activar/desactivar los avisos del sistema
+   operativo en ESTE navegador/dispositivo (es por dispositivo, no por
+   cuenta: si alguien usa el teléfono y la computadora, activa en cada
+   uno por separado). Guarda la suscripción en push_subscripciones;
+   quien dispare un aviso (ver guardarAsignarHallazgo, por ejemplo)
+   llama a la función edge push-enviar con el/los user_id destino.
+   ═══════════════════════════════════════════════════════════════════ */
+function pushSoportado(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+// El navegador espera la llave VAPID como bytes, no como el texto base64url que generamos.
+function vapidComoBytes(base64url){
+  const pad = '='.repeat((4 - base64url.length % 4) % 4);
+  const base64 = (base64url + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const cruda = atob(base64);
+  const bytes = new Uint8Array(cruda.length);
+  for (let i = 0; i < cruda.length; i++) bytes[i] = cruda.charCodeAt(i);
+  return bytes;
+}
+async function renderMpPush(){
+  const box = document.getElementById('mp-push'); if (!box) return;
+  if (!pushSoportado()){
+    box.innerHTML = '<div class="panel" style="padding:14px;font-size:12px;color:var(--text3)">Este navegador no soporta notificaciones push.</div>';
+    return;
+  }
+  if (Notification.permission === 'denied'){
+    box.innerHTML = '<div class="panel" style="padding:14px"><div style="font-weight:700;font-size:13px">🔕 Notificaciones bloqueadas</div><div style="font-size:12px;color:var(--text2);margin-top:4px">Las bloqueaste antes en este navegador. Actívalas desde los ajustes del sitio (el ícono de candado/información junto a la dirección) para volver a intentar.</div></div>';
+    return;
+  }
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  if (sub){
+    box.innerHTML = `<div class="panel" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div style="font-weight:700;font-size:13px">🔔 Notificaciones activadas</div><div style="font-size:12px;color:var(--text2)">Te llegarán avisos a este dispositivo aunque no tengas la app abierta.</div></div>
+      <button class="btn sm" onclick="desactivarPush()">Desactivar aquí</button></div>`;
+  } else {
+    box.innerHTML = `<div class="panel" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div style="font-weight:700;font-size:13px">🔔 Activar notificaciones</div><div style="font-size:12px;color:var(--text2)">Recibe avisos de Bio-centralis aunque no tengas la app abierta.</div></div>
+      <button class="btn sm primary" onclick="activarPush()">Activar</button></div>`;
+  }
+}
+async function activarPush(){
+  try {
+    const permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') return toast(permiso === 'denied' ? 'No se concedió el permiso de notificaciones' : 'No se activó', 'info');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidComoBytes(VAPID_PUBLIC_KEY) });
+    const json = sub.toJSON();
+    const { error } = await sb.from('push_subscripciones').upsert({
+      user_id: currentUser.userId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, user_agent: navigator.userAgent
+    }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    toast('Notificaciones activadas', 'success');
+    renderMpPush();
+  } catch(e){ toast('No se pudo activar: ' + (e.message || e), 'error'); }
+}
+async function desactivarPush(){
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub){
+      await sb.from('push_subscripciones').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    toast('Notificaciones desactivadas en este dispositivo', 'success');
+    renderMpPush();
+  } catch(e){ toast('No se pudo desactivar: ' + (e.message || e), 'error'); }
+}
+/* Llama a la función edge push-enviar. userIds puede ser un solo id o un arreglo. url es la
+   página interna a la que debe llevar al tocar el aviso (ver nav() y el listener de 'message'
+   del Service Worker en DOMContentLoaded). Nunca truena el flujo que la llama: un push es un
+   extra, no algo de lo que dependa completar la acción que lo originó. */
+async function enviarPush(userIds, titulo, cuerpo, pagina){
+  try {
+    const ids = Array.isArray(userIds) ? userIds : [userIds];
+    if (!ids.filter(Boolean).length) return;
+    await sb.functions.invoke('push-enviar', { body: { user_ids: ids, titulo, cuerpo, url: pagina ? ('#' + pagina) : './' } });
+  } catch(_e) { /* silencioso a propósito: ver nota arriba */ }
+}
+
 async function renderMiPerfil(){
   const mpCabInicial = document.getElementById('mp-cabecera'); if (mpCabInicial) mpCabInicial.innerHTML = skelLines(2);
   const { data: perfil } = await sb.from('profiles').select('usuario,correo_contacto').eq('id', currentUser.userId).single();
@@ -19900,6 +20002,7 @@ async function renderMiPerfil(){
     asisBox.innerHTML = '<div id="mp-asis-panel"></div>';
     renderPanelAsistencia(rows || [], h, 'mp-asis-panel');
   }
+  renderMpPush();
   mpScore();
   // Cumplimiento de rutas propio (solo operativos)
   const rutaBox = document.getElementById('mp-rutas');
@@ -20832,6 +20935,32 @@ document.addEventListener('DOMContentLoaded', async ()=>{
       e.preventDefault();
       document.querySelector('.sb').classList.toggle('hidden');
     }
+  });
+
+  // ── Service Worker (22-dic-2026, Fase 1 del plan de app móvil): cachea el cascarón de
+  // la app para que abra al instante, y es el canal que recibe las notificaciones push. ──
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(e => { try { Sentry.captureException(e); } catch(_){} });
+    // Al tocar una notificación (ver sw.js → notificationclick), el Service Worker nos avisa
+    // a qué pantalla interna navegar — la app ya está abierta, así que navegamos sin recargar.
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data?.tipo === 'push-click' && ev.data.url){
+        const pagina = String(ev.data.url).replace(/^#/, '').replace(/^\.\/$/, '');
+        if (pagina) nav(pagina, null);
+      }
+    });
+  }
+
+  // ── Historial del navegador para que el botón "atrás" (clave dentro del TWA de Android)
+  // navegue entre pantallas de Bio-centralis en vez de cerrar la app — ver el pushState
+  // agregado en nav(). Este es el paso inicial (para que el primer "atrás" tenga a dónde ir)
+  // y el que escucha cuando el usuario sí presiona "atrás". ──
+  history.replaceState({ page: 'dashboard' }, '');
+  window.addEventListener('popstate', (ev) => {
+    const pagina = ev.state?.page;
+    if (!pagina) return;
+    window._navDesdeHistorial = true;
+    try { nav(pagina, null); } finally { window._navDesdeHistorial = false; }
   });
 });
 
