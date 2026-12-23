@@ -14780,7 +14780,30 @@ async function verDetalleHallazgo(id){
         ? `<a href="#" onclick="bandVerFotoEvidencia('${e}');return false">📷 Ver foto</a>`
         : esc(e)).join(' · ')) : '');
   }
+  // 23-dic-2026: Raymundo (Monitoreo) reportó por WhatsApp que un dedazo en la Descripción al
+  // registrar un hallazgo (niños a bordo, BAK-14) no se podía corregir — no existía forma de
+  // editar título/descripción después de creado. La política de RLS (monitoreo_hal_upd) ya
+  // permite esto a quien tiene rol de Bandeja o es el responsable, así que no hizo falta migración.
+  cuerpo += `<div style="margin-top:10px;text-align:right"><a href="#" onclick="bandAbrirEditarTexto('${h.id}');return false" style="font-size:11px">✏️ Editar título / descripción</a></div>`;
   finModal('Detalle · ' + (h.folio||'—'), cuerpo, async()=>true, 'Cerrar');
+}
+
+function bandAbrirEditarTexto(id){
+  const h = BAND.lista.find(x => String(x.id) === String(id)); if (!h) return;
+  const cuerpo = finCampo('Título *', 'eh-titulo', 'text', h.titulo || '', 'maxlength="120"') +
+    finArea('Descripción', 'eh-descripcion', h.descripcion || '');
+  finModal('Editar hallazgo · ' + (h.folio||'—'), cuerpo, () => bandGuardarEditarTexto(id), 'Guardar');
+}
+async function bandGuardarEditarTexto(id){
+  const titulo = fv('eh-titulo').trim(); if (!titulo) return finErr('El título no puede quedar vacío');
+  const descripcion = fv('eh-descripcion').trim() || null;
+  const { data, error } = await sb.from('monitoreo_hallazgos').update({ titulo, descripcion }).eq('id', id).select('id');
+  if (error) return finErr(error.message);
+  if (!data || !data.length) return finErr('No tienes permiso para editar este hallazgo');
+  const folio = BAND.lista.find(x => x.id === id)?.folio || id;
+  await audit('monitoreo', `Hallazgo ${folio}: título/descripción corregidos`, 'b');
+  toast('Hallazgo actualizado', 'success');
+  renderBandeja();
 }
 
 async function abrirNuevoHallazgo(){
