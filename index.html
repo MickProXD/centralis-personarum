@@ -23,6 +23,11 @@
 <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+/* "Sensación nativa" (22-dic-2026, plan de app móvil): sin esto, dos gestos del navegador
+   delatan de inmediato que esto es una página web y no una app — el rebote de goma al
+   jalar más allá del principio/fin del scroll, y el resplandor azul/gris al tocar un botón. */
+html,body{overscroll-behavior:none}
+button,a,.btn,[onclick]{-webkit-tap-highlight-color:transparent}
 :root{
   /* ── Fondos: levemente más cálidos — menos azul-verdoso puro, más neutro oscuro
         Reduce el "efecto terminal" que fatiga después de 2+ horas             */
@@ -2103,6 +2108,7 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
 
   <div id="page-miperfil" class="page fadein" style="max-width:720px;margin:0 auto">
     <div class="panel" style="padding:18px" id="mp-cabecera"></div>
+    <div id="mp-push" style="margin-top:12px"></div>
     <div id="mp-expediente"></div>
     <div id="mp-asistencia"></div>
     <div id="mp-score"></div>
@@ -3783,9 +3789,9 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         <input class="form-input" type="date" id="baja-fecha">
       </div>
       <div id="bmp2" style="display:none">
-        <label class="form-lbl req">Tipo de documento legal</label>
+        <label class="form-lbl">Tipo de documento legal</label>
         <select class="form-input" id="baja-tipo-doc"><option>Carta de renuncia voluntaria</option><option>Acta de término de relación laboral</option><option>Finiquito firmado</option><option>Acuerdo de mutuo consentimiento</option></select>
-        <label class="form-lbl req">Subir PDF firmado</label>
+        <label class="form-lbl">Subir PDF firmado <span style="font-weight:400;color:var(--text3)">(necesario, pero puedes completar la baja sin él y subirlo después — se te seguirá recordando hasta que lo subas)</span></label>
         <div class="upload-zone" id="baja-uz" onclick="document.getElementById('baja-fi').click()">
           <input type="file" id="baja-fi" accept=".pdf" style="display:none" onchange="handleBajaFile(this)">
           <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 4v12M8 8l4-4 4 4"/><path d="M4 20h16"/></svg>
@@ -5175,6 +5181,11 @@ const CAPS = {
    ═══════════════════════════════════════════════════════════════════ */
 const SUPABASE_URL = 'https://csjvexyodhoirjimjwrb.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_DUoYx9ZFV6pP_ryZ2g2tSg_1jPXeRZg';
+/* Llave pública VAPID de notificaciones push (22-dic-2026) — es pública por diseño, igual que
+   la llave anon de arriba: solo sirve para que el navegador verifique que el push viene de
+   nuestro servidor, no da ningún acceso. La llave PRIVADA vive solo en los secrets de la
+   función edge push-enviar, nunca aquí. */
+const VAPID_PUBLIC_KEY = 'BHmbgxUIQxKbAzLAU8huaPhUJ0ImYgfCTadm4zkv8k3q5ogMexKvwAQhnJyvH7j2qjjZHyyrONIoHPwxcdOYW90';
 /* ═══════════════════════════════════════════════════════════════════
    SENTRY — captura automática de errores técnicos
    No requiere que nadie note ni reporte el error manualmente.
@@ -5235,14 +5246,15 @@ function mapAsistenciaRow(a){
    pedir todo de nuevo en cada render. ── */
 async function cargarDatosSupabase(){
   const desde = new Date(); desde.setDate(desde.getDate()-60);
-  const [sitesR, bnR, colR, uniR, celR, asisR, sgR] = await Promise.all([
+  const [sitesR, bnR, colR, uniR, celR, asisR, sgR, bajR] = await Promise.all([
     sb.from('sites').select('*').order('nombre'),
     sb.from('bio_naves').select('*').order('nombre'),
     sb.from('colaboradores').select('*').order('nombre'),
     sb.from('unidades').select('id,bak,niv,placas,marca,modelo,anio,tipo,jurisdiccion,bio_nave_id,estatus,chofer_id,samsara_unidad,pase_connect_tag').order('bak'),
     sb.from('equipos_moviles').select('*').order('cel_economico'),
     sb.from('asistencias').select('*').gte('fecha', desde.toISOString().split('T')[0]),
-    sb.from('site_gerentes').select('site_id,user_id')
+    sb.from('site_gerentes').select('site_id,user_id'),
+    sb.from('bajas').select('id,colaborador_id,fecha,motivo,storage_path,created_by').order('fecha', { ascending:false })
   ]);
   if (sitesR.error) toast('Error cargando sedes: '+sitesR.error.message,'error');
   if (bnR.error) toast('Error cargando Bio-Naves: '+bnR.error.message,'error');
@@ -5250,10 +5262,17 @@ async function cargarDatosSupabase(){
   if (uniR.error) toast('Error cargando Flota: '+uniR.error.message,'error');
   if (celR.error) toast('Error cargando Equipos: '+celR.error.message,'error');
   if (asisR.error) toast('Error cargando Asistencias: '+asisR.error.message,'error');
+  if (bajR.error && currentUser.role === 'direccion_ceo') toast('Error cargando Bajas: '+bajR.error.message,'error');
   DB.siteGerentes = sgR.data || [];
   DB.sites = (sitesR.data||[]).map(mapSiteRow);
   DB.bodegas = (bnR.data||[]).map(mapBioNaveRow);
   DB.colaboradores = (colR.data||[]).map(mapColabRow);
+  // Histórico de bajas — antes nunca se cargaba de Supabase (DB.bajas se quedaba vacío siempre),
+  // así que "Histórico bajas" (Excel/PDF) y el aviso de documento faltante no tenían datos reales.
+  DB.bajas = (bajR.data||[]).map(b => {
+    const c = DB.colaboradores.find(x => String(x.id) === String(b.colaborador_id));
+    return { id:b.id, colabId:b.colaborador_id, nombre:c ? c.nombre : '—', motivo:b.motivo, fecha:b.fecha, storagePath:b.storage_path, createdBy:b.created_by, doc: b.storage_path ? 'Sí' : 'Pendiente' };
+  });
   DB.unidades = (uniR.data||[]).map(mapUnidadRow);
   DB.equipos_moviles = (celR.data||[]).map(e=>({...e, id:String(e.id)}));
   DB.asistencias = {};
@@ -9248,6 +9267,13 @@ function nav(page, el){
     }
     window._movPagPrev = page;
   }
+  // Historial del navegador (22-dic-2026, fase "sensación nativa" del plan de app móvil):
+  // antes nav() nunca tocaba history, así que dentro del TWA de Android el botón "atrás"
+  // no tenía nada que regresar y cerraba la app entera en vez de ir a la pantalla anterior
+  // — el tic más claro de "esto es un sitio web", no una app. Cada cambio de página real
+  // (no los que vienen de un propio "atrás") empuja un paso de historial; _navDesdeHistorial
+  // evita que al regresar se vuelva a empujar el mismo paso en bucle.
+  if (!window._navDesdeHistorial && history.state?.page !== page) history.pushState({ page }, '');
   const parent = page==='expediente' ? 'personal' : page==='unidad' ? 'flota' : page==='sitedetail' ? 'sites' : page==='procesodetalle' ? 'procesos' : page;
   if (el) el.classList.add('active');
   else document.querySelectorAll('.sb-item').forEach(i => { if (i.getAttribute('data-page') === parent) i.classList.add('active'); });
@@ -10045,7 +10071,7 @@ function actualizarSubtipoPuesto(){
 }
 
 async function guardarColab(){
-  const nombre  = document.getElementById('ac-nombre').value.trim();
+  const nombre  = document.getElementById('ac-nombre').value.trim().toUpperCase();
   const puesto  = document.getElementById('ac-puesto').value;
   const ingreso = document.getElementById('ac-ingreso').value;
   const siteId  = document.getElementById('ac-site').value || null;
@@ -10756,6 +10782,8 @@ function renderColab(){
     const u = c.unidadId ? DB.unidades.find(u=>u.id===c.unidadId) : null;
     const site = c.siteId ? DB.sites.find(s=>s.id===c.siteId) : null;
     const puedeEditar = puedeEditarColab(c);
+    const bajaInfo = c.estatus==='baja' ? (DB.bajas||[]).find(b=>String(b.colabId)===String(c.id)) : null;
+    const bajaSinDoc = bajaInfo && !bajaInfo.storagePath;
     return `<div class="ctbl-row">
       <div class="dot3" onclick="event.stopPropagation()">
         <button class="dot3-btn" onclick="toggleDot3('d3c-${c.id}')"><svg fill="currentColor" viewBox="0 0 16 16"><circle cx="8" cy="3" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="13" r="1.3"/></svg></button>
@@ -10766,6 +10794,7 @@ function renderColab(){
           ${can('fleet')?`<div class="dot3-item" onclick="currentColabId='${c.id}';openReasignar()"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><rect x="1" y="4" width="11" height="6" rx="1"/></svg>Asignar unidad</div>`:''}
           <div class="dot3-item" onclick="imprimirCredencialId('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><rect x="1" y="3" width="11" height="7" rx="1"/></svg>Credencial</div>
           <div class="dot3-sep"></div>
+          ${bajaSinDoc && canDo('admin') ? `<div class="dot3-item danger" onclick="abrirAdjuntarDocBaja('${bajaInfo.id}','${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M3 1h5l3 3v8H3V2z"/></svg>Subir documento de baja (pendiente)</div>` : ''}
           ${c.estatus==='baja' && canDo('admin')
             ? `<div class="dot3-item success" onclick="reingresarColab('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 7l4 4 5-6"/></svg>Reingreso</div>`
             : (c.estatus==='activo' && canDo('admin') ? `<div class="dot3-item danger" onclick="currentColabId='${c.id}';openModal('modal-baja-colab')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Baja de colaborador</div>`:(c.estatus==='activo' && (currentUser.role==='supervisor'||currentUser.role==='supervisor_regional') ? `<div class="dot3-item danger" onclick="solicitarBajaRH('${c.id}')"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 13 13"><path d="M2 11L11 2M2 2l9 9"/></svg>Solicitar baja a RH</div>`:''))}
@@ -11283,13 +11312,12 @@ function bajaNext(){
     if (!fd) { toast('Indica la fecha efectiva','error'); return; }
     currentColabId = sel;
   }
-  if (bajaStep===2 && !bajaFile){ toast('El documento PDF es obligatorio','error'); return; }
   if (bajaStep===2){
     const c = DB.colaboradores.find(c=>String(c.id)===currentColabId);
     document.getElementById('bcv-nombre').textContent = c ? c.nombre : '—';
     document.getElementById('bcv-motivo').textContent = bajaMotivo;
     document.getElementById('bcv-fecha').textContent = document.getElementById('baja-fecha').value;
-    document.getElementById('bcv-doc').textContent = bajaFile ? bajaFile.name : '—';
+    document.getElementById('bcv-doc').textContent = bajaFile ? bajaFile.name : 'Sin documento — quedará pendiente';
   }
   if (bajaStep===3){ ejecutarBaja(); return; }
   bajaStep++; renderBajaModal();
@@ -11301,24 +11329,28 @@ async function ejecutarBaja(){
   const c = DB.colaboradores.find(c=>String(c.id)===currentColabId);
   if (!c) return;
   const fechaBaja = document.getElementById('baja-fecha').value;
-  // 1) Primero se guarda el PDF legal; si no se puede guardar, la baja NO se registra (nada a medias)
-  if (!bajaFile){ toast('El documento PDF es obligatorio','error'); return; }
-  let rutaBaja;
-  try { rutaBaja = await subirArchivoStorage('bajas', `${c.id}/baja_${Date.now()}_${bajaFile.name}`, bajaFile); }
-  catch(e){ toast('No se pudo guardar el documento de baja: ' + e.message, 'error'); return; }
+  // 1) El documento legal es necesario pero ya NO obligatorio para completar la baja (pidió Marco,
+  // 22-dic-2026, a raíz de que José Juan necesitaba dar de baja a dos personas sin tener aún el PDF
+  // a la mano): si no se adjunta ahora, la baja se registra igual y queda marcada "Pendiente de
+  // documento" — bellPendientes() sigue avisando a quien corresponda hasta que se suba.
+  let rutaBaja = null;
+  if (bajaFile){
+    try { rutaBaja = await subirArchivoStorage('bajas', `${c.id}/baja_${Date.now()}_${bajaFile.name}`, bajaFile); }
+    catch(e){ toast('No se pudo guardar el documento de baja: ' + e.message, 'error'); return; }
+  }
   // 2) Registro de la baja; el servidor desactiva la cuenta de acceso de la persona al cambiar su estatus
   const { error: e0 } = await sb.from('bajas').insert({
     colaborador_id: c.id, fecha: fechaBaja, storage_path: rutaBaja, created_by: currentUser.userId,
     motivo: bajaMotivo + ((document.getElementById('baja-notas').value || '').trim() ? ' — ' + document.getElementById('baja-notas').value.trim() : '')
   });
-  if (e0){ await sb.storage.from('bajas').remove([rutaBaja]); toast(e0.message, 'error'); return; }
+  if (e0){ if (rutaBaja) await sb.storage.from('bajas').remove([rutaBaja]); toast(e0.message, 'error'); return; }
   const { error: e1 } = await sb.from('colaboradores').update({ estatus:'baja', unidad_id:null }).eq('id', c.id);
   if (e1){ toast(e1.message,'error'); return; }
   await sb.from('unidades').update({ chofer_id:null }).eq('chofer_id', c.id);
   await audit('baja', `Baja de <strong>${esc(c.nombre)}</strong> — ${esc(bajaMotivo)}`, 'r');
   await registrarEvento('baja_colaborador', 'personal');
-  document.getElementById('baja-suc-txt').textContent = `El expediente de ${c.nombre} fue archivado el ${new Date().toLocaleDateString('es-MX')}.`;
-  document.getElementById('baja-suc-doc').textContent = bajaFile ? bajaFile.name : 'documento_baja.pdf';
+  document.getElementById('baja-suc-txt').textContent = `El expediente de ${c.nombre} fue archivado el ${new Date().toLocaleDateString('es-MX')}.` + (bajaFile ? '' : ' Falta subir el documento legal: se seguirá recordando hasta que se suba.');
+  document.getElementById('baja-suc-doc').textContent = bajaFile ? bajaFile.name : 'Sin documento — pendiente de subir';
   bajaStep = 4; renderBajaModal();
   await cargarDatosSupabase();
   renderColab(); renderFlota(); renderDashboard();
@@ -11338,6 +11370,33 @@ function handleBajaFile(input){
     document.getElementById('baja-fn').textContent = bajaFile.name;
     document.getElementById('baja-fs').textContent = Math.round(bajaFile.size/1024)+' KB';
   });
+}
+
+/* Adjuntar después el documento legal de una baja que se registró sin él (22-dic-2026, a
+   petición de Marco: el documento es necesario pero ya no bloquea completar la baja). */
+function abrirAdjuntarDocBaja(bajaId, colabId){
+  const c = DB.colaboradores.find(x=>String(x.id)===String(colabId));
+  const cuerpo = `
+    <div style="font-size:11px;color:var(--text2);margin-bottom:10px">Documento legal pendiente de <strong>${esc(c?.nombre||'')}</strong>.</div>
+    <label class="form-lbl req">Subir PDF firmado</label>
+    <input type="file" class="form-input" id="adb-file" accept=".pdf">`;
+  finModal('Subir documento de baja', cuerpo, () => guardarAdjuntarDocBaja(bajaId, colabId), 'Subir');
+}
+async function guardarAdjuntarDocBaja(bajaId, colabId){
+  const input = document.getElementById('adb-file');
+  const file = input?.files?.[0];
+  if (!file) return finErr('Selecciona el PDF');
+  const ok = await validarPDFReal(file);
+  if (!ok) return finErr(MSG_PDF_INVALIDO);
+  let ruta;
+  try { ruta = await subirArchivoStorage('bajas', `${colabId}/baja_${Date.now()}_${file.name}`, file); }
+  catch(e){ return finErr('No se pudo guardar el documento: ' + e.message); }
+  const { error } = await sb.from('bajas').update({ storage_path: ruta }).eq('id', bajaId);
+  if (error){ await sb.storage.from('bajas').remove([ruta]); return finErr(error.message); }
+  await audit('baja', `Se subió el documento legal pendiente de la baja de <strong>${esc(DB.colaboradores.find(x=>String(x.id)===String(colabId))?.nombre||'')}</strong>`, 'g');
+  toast('Documento de baja guardado','success');
+  await cargarDatosSupabase();
+  renderColab();
 }
 
 function descargarArchivoBaja(){
@@ -14495,14 +14554,23 @@ async function cargarPersonasBandeja(){
   // 'operativo' = Supervisor Operativo (ej. José Juan Hernández). Antes de esto ambos
   // puestos eran indistinguibles por consulta — por eso el selector de mantenimiento mostraba
   // "cualquier activo" en vez de los dos puestos correctos.
-  const { data, error } = await sb.from('profiles').select('id,nombre,role,supervisor_nivel').eq('activo', true).order('nombre');
+  // 22-dic-2026: antes esto leía profiles directo — funcionaba para Marco/RH (la política de
+  // profiles les deja ver a todos) pero cualquier otra cuenta (Monitoreo, Supervisor, SHE…)
+  // solo podía ver SU PROPIA fila, así que el selector de responsable les aparecía vacío o con
+  // un solo nombre (el suyo). personas_asignables_hallazgo() es una función de BD que sí puede
+  // ver a todos los elegibles y regresa solo lo necesario (no expone correo, avatar, etc.).
+  const { data, error } = await sb.rpc('personas_asignables_hallazgo');
   if (error){ toast('Error cargando personas: '+error.message, 'error'); return []; }
   BAND.personas = data || [];
   return BAND.personas;
 }
-// Supervisor Regional queda fuera: ya no ve la Bandeja (8-dic-2026), así que no tiene caso
-// poder asignarle un hallazgo que nunca podrá atender desde la app.
-function bandOpcionesPersonas(){ return BAND.personas.filter(p => p.role !== 'supervisor_regional').map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
+// Quién puede quedar como responsable de un hallazgo (22-dic-2026, corregido a pedido de
+// Marco): gerentes/supervisores (rol 'supervisor', ambos niveles), Dirección/CEO, RH, SHE
+// y Monitoreo (Marco: "cuando haya más gente en el área") — antes el filtro solo excluía
+// a Supervisor Regional y dejaba pasar por error otros roles operativos (Mantenimiento,
+// Administrativo, etc.) que no deben recibir hallazgos asignados.
+const BAND_ROLES_RESPONSABLE = ['supervisor', 'direccion_ceo', 'rh', 'she', 'monitoreo'];
+function bandOpcionesPersonas(){ return BAND.personas.filter(p => BAND_ROLES_RESPONSABLE.includes(p.role)).map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]); }
 function bandOpcionesGerenteOperativo(){
   return BAND.personas.filter(p => p.role === 'supervisor' && p.supervisor_nivel === 'gerente').map(p => [p.id, p.nombre]);
 }
@@ -14772,11 +14840,7 @@ async function abrirNuevoHallazgo(){
     ${finCampo('Título *', 'nh-titulo', 'text', '', 'maxlength="120"')}
     ${finArea('Descripción / lo que viste en Samsara', 'nh-descripcion', '')}
     <div id="nh-resp-generico-wrap">
-      <label class="form-lbl">Responsable (opcional — se puede asignar después)</label>
-      <select class="form-input" id="nh-responsable" style="margin-bottom:10px">
-        <option value="">Sin asignar todavía</option>
-        ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
-      </select>
+      ${finBuscador('Responsable (opcional — se puede asignar después)', 'nh-responsable', personas, '', 'Buscar responsable…')}
     </div>
     <div id="nh-resp-mant-wrap" style="display:none">
       <label class="form-lbl">Gerente Operativo responsable *</label>
@@ -14843,12 +14907,9 @@ async function guardarNuevoHallazgo(){
 async function abrirAsignarHallazgo(id){
   await cargarPersonasBandeja();
   const personas = bandOpcionesPersonas();
-  const cuerpo = `
-    <label class="form-lbl">Responsable *</label>
-    <select class="form-input" id="ah-responsable" style="margin-bottom:10px">
-      <option value="">Selecciona…</option>
-      ${personas.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}
-    </select>`;
+  // 22-dic-2026: buscador en vez de <select> plano — Marco pidió que, conforme crezca el
+  // área de Monitoreo (ya elegible como responsable), no se vuelva una lista interminable.
+  const cuerpo = finBuscador('Responsable *', 'ah-responsable', personas, '', 'Buscar responsable…');
   finModal('Asignar responsable', cuerpo, () => guardarAsignarHallazgo(id), 'Asignar');
 }
 async function guardarAsignarHallazgo(id){
@@ -14860,6 +14921,10 @@ async function guardarAsignarHallazgo(id){
   if (error) return finErr(error.message);
   await audit('monitoreo', `Hallazgo asignado a ${p?.nombre || r}`, 'b');
   toast('Responsable asignado', 'success');
+  // Primer disparador real de la Fase 1 de push (22-dic-2026): le llega al responsable un
+  // aviso del sistema operativo, no solo algo que vería si ya tuviera la Bandeja abierta.
+  const h = BAND.lista.find(x => x.id === id);
+  enviarPush(r, 'Hallazgo asignado', h?.titulo ? `Se te asignó: ${h.titulo}` : 'Se te asignó un hallazgo en la Bandeja de Monitoreo', 'bandeja');
   renderBandeja();
 }
 
@@ -15167,12 +15232,17 @@ async function abrirNuevoReporteMonitoreo(){
       <input class="search-input" id="rpm-buscar-personal" placeholder="Buscar por nombre…" oninput="rpmBuscarPersonal(this.value)" style="width:100%;margin-bottom:6px">
       <div id="rpm-personal-lista" style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px"></div>
     </div>
+    <label class="form-lbl">Evidencia <span style="font-weight:400;color:var(--text3)">(opcional — fotos JPG/PNG o video MP4, máx. 5 archivos)</span></label>
+    <input class="form-input" type="file" id="rpm-evidencia" accept="image/jpeg,image/png,image/webp,video/mp4" multiple style="margin-bottom:6px">
+    <div style="font-size:10.5px;color:var(--text3);margin:-2px 0 10px">Cada video máx. ${RPM_VIDEO_MAX_MB} MB — recorta o comprime el clip antes de subirlo si pesa más, para no saturar el almacenamiento.</div>
   `;
   rpmModal('Nuevo reporte de Monitoreo', cuerpo, async () => {
     const titulo = fv('rpm-titulo').trim();
     const areaSel = fv('rpm-area');
     if (!titulo) return rpmErr('Escribe un título');
     if (!areaSel) return rpmErr('Selecciona el área que debe atender');
+    const evidencia = await rpmSubirEvidencia();
+    if (evidencia === false) return false; // rpmSubirEvidencia ya mostró el error
     const { data, error } = await sb.rpc('monitoreo_crear_reporte', {
       p_titulo: titulo,
       p_cuerpo: fv('rpm-cuerpo').trim() || null,
@@ -15180,9 +15250,10 @@ async function abrirNuevoReporteMonitoreo(){
       p_grado_atencion: fv('rpm-grado') || 'medio',
       p_area_destino_id: areaSel,
       p_hallazgo_ids: Array.from(RPM.hSel),
-      p_destinatario_ids: Array.from(RPM.dSel)
+      p_destinatario_ids: Array.from(RPM.dSel),
+      p_evidencia: evidencia.length ? evidencia : null
     });
-    if (error) return rpmErr(error.message);
+    if (error){ if (evidencia.length) await sb.storage.from('monitoreo').remove(evidencia); return rpmErr(error.message); }
     await audit('monitoreo', `Reporte de Monitoreo generado: ${titulo}`, 'b');
     toast('Reporte creado', 'success');
     renderReportesMonitoreo();
@@ -15240,19 +15311,62 @@ function rpmRenderPersonal(){
 }
 function rpmToggleDestinatario(id, on){ on ? RPM.dSel.add(id) : RPM.dSel.delete(id); }
 
+/* Evidencia del reporte de Monitoreo: José Juan pidió (22-dic-2026) que el reporte acepte
+   fotos (jpg/png/webp) Y video (mp4), no solo imágenes. Marco pidió que los videos no
+   queden pesados para no saturar el almacenamiento — se validan aquí antes de subir
+   (y el bucket "monitoreo" también los rechaza si alguien se brinca esto). Las fotos se
+   recomprimen igual que en el resto de la app; el video se sube tal cual. */
+const RPM_VIDEO_MAX_MB = 25;
+async function rpmSubirEvidencia(){
+  const input = document.getElementById('rpm-evidencia');
+  const archivos = input ? [...(input.files || [])] : [];
+  if (!archivos.length) return [];
+  if (archivos.length > 5){ rpmErr('Máximo 5 archivos de evidencia'); return false; }
+  for (const f of archivos){
+    if (!/^(image\/(jpeg|png|webp)|video\/mp4)$/.test(f.type)){ rpmErr(`"${f.name}" no es JPG, PNG, WebP o MP4`); return false; }
+    if (/^video\//.test(f.type) && f.size > RPM_VIDEO_MAX_MB * 1024 * 1024){
+      rpmErr(`El video "${f.name}" pesa ${(f.size/1024/1024).toFixed(1)} MB; el máximo es ${RPM_VIDEO_MAX_MB} MB — recórtalo o comprímelo antes de subirlo`);
+      return false;
+    }
+  }
+  const idLocal = crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2));
+  const rutas = [];
+  try {
+    for (let i = 0; i < archivos.length; i++){
+      const f = archivos[i];
+      const esVideo = /^video\//.test(f.type);
+      const blob = esVideo ? f : await redimensionarImagen(f, 1600, 0.82, false);
+      const path = `${currentUser.userId}/reportes/${idLocal}/${Date.now()}-${i + 1}.${esVideo ? 'mp4' : 'jpg'}`;
+      rutas.push(await subirArchivoStorage('monitoreo', path, blob));
+    }
+  } catch(e){
+    if (rutas.length) await sb.storage.from('monitoreo').remove(rutas);
+    rpmErr('No se pudo subir la evidencia: ' + (e.message || e));
+    return false;
+  }
+  return rutas;
+}
+const rpmEvidenciaEsVideo = e => /\.mp4$/i.test(e);
+async function rpmVerEvidencia(path){
+  try { window.open(await urlFirmadaStorage('monitoreo', path, 120), '_blank'); }
+  catch(e){ toast('No se pudo abrir la evidencia: ' + (e.message || e), 'error'); }
+}
+
 async function rpmVerDetalle(id){
   const r = RPM.reportes.find(x => String(x.id) === String(id));
   if (!r) return;
   const [{ data: hs }, { data: ds }, { data: full }] = await Promise.all([
     sb.from('monitoreo_reportes_hallazgos').select('monitoreo_hallazgos(id,folio,titulo,origen,grado_atencion)').eq('reporte_id', id),
     sb.from('monitoreo_reportes_destinatarios').select('visto_en,profiles(id,nombre,role)').eq('reporte_id', id),
-    sb.from('monitoreo_reportes').select('cuerpo').eq('id', id).single()
+    sb.from('monitoreo_reportes').select('cuerpo,evidencia').eq('id', id).single()
   ]);
   const areaNom = (DB.areas.find(a=>String(a.id)===String(r.area_destino_id))||{}).nombre || '—';
   const puedeActuar = r.estado !== 'cerrado';
   const cuerpoHtml = `
     <div style="margin-bottom:10px;color:var(--text2);white-space:pre-wrap">${esc(full?.cuerpo || '—')}</div>
     <div style="font-size:11.5px;color:var(--text3);margin-bottom:10px">Área: <b>${esc(areaNom)}</b> · Creado por ${esc(r.creado_por_nombre||'—')} · ${opFechaHora(r.created_at)}</div>
+    ${full?.evidencia && full.evidencia.length ? `<div style="margin-bottom:6px"><b style="font-size:12px">Evidencia</b></div>
+    <div style="margin-bottom:12px">${full.evidencia.map(e=>`<div style="font-size:12px;padding:3px 0"><a href="#" onclick="rpmVerEvidencia('${e}');return false">${rpmEvidenciaEsVideo(e) ? '🎬 Ver video' : '📷 Ver foto'}</a></div>`).join('')}</div>` : ''}
     <div style="margin-bottom:6px"><b style="font-size:12px">Incidentes incluidos</b></div>
     <div style="margin-bottom:12px">${(hs||[]).map(x=>x.monitoreo_hallazgos).filter(Boolean).map(h=>`<div style="font-size:12px;padding:3px 0">· ${esc(h.folio)} — ${esc(h.titulo||'')}</div>`).join('') || '<div style="font-size:12px;color:var(--text3)">Ninguno ligado</div>'}</div>
     <div style="margin-bottom:6px"><b style="font-size:12px">Destinatarios</b></div>
@@ -17980,6 +18094,15 @@ async function bellPendientes(){
     const pg = caps().pages.includes('compliance') ? 'compliance' : (caps().pages.includes('documentos') ? 'documentos' : null);
     if (pg) add(c, c === 1 ? 'Un documento vencido o crítico' : c + ' documentos vencidos o críticos', pg);
   }
+  // Bajas sin documento legal (22-dic-2026): el documento ya no es obligatorio para completar
+  // la baja, así que se avisa de forma constante a quien puede darlas de alta/resolverlas
+  // (Dirección y RH — son los únicos roles con acceso a la tabla "bajas", según RLS) hasta que
+  // el PDF se suba (ver abrirAdjuntarDocBaja en Personal).
+  if (r === 'direccion_ceo' || r === 'rh'){
+    const { count } = await sb.from('bajas').select('id', { count:'exact', head:true }).is('storage_path', null);
+    const n = count || 0;
+    add(n, n === 1 ? 'Una baja sin documento legal archivado' : n + ' bajas sin documento legal archivado', 'personal');
+  }
   // Reportes de Monitoreo (17-dic-2026): Dirección ve todos los abiertos; cualquier otra
   // persona solo ve los que le llegaron a ella por nombre (tabla monitoreo_reportes_destinatarios).
   if (r === 'direccion_ceo'){
@@ -18214,6 +18337,12 @@ async function _asisDatosSemana(){
     data.forEach(r => { if (ids.has(String(r.colaborador_id))) (regs[r.colaborador_id] = regs[r.colaborador_id] || []).push(r); });
     if (data.length < 1000) break;
   }
+  // Comentario semanal (el mismo que se captura con el ícono 💬 en la grilla y que usa la
+  // pre-nómina) — antes solo se tomaban las notas por día, así que el comentario de la semana
+  // nunca llegaba a los reportes PDF/Excel que descargan supervisores y coordinadores.
+  const { data: comSemana } = await sb.from('asistencia_comentarios').select('colaborador_id,comentario').eq('semana_iso', fIni);
+  const comentariosSemana = {};
+  (comSemana || []).forEach(cm => { if (cm.comentario) comentariosSemana[cm.colaborador_id] = cm.comentario; });
   const hm = iso => { const [h, m] = new Date(iso).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:TZ_MX }).split(':').map(Number); return h * 60 + m; };
   const txt = min => min == null ? '—' : p2(Math.floor(min / 60)) + ':' + p2(Math.round(min % 60));
   const prom = l => l.length ? l.reduce((s, x) => s + x, 0) / l.length : null;
@@ -18229,9 +18358,12 @@ async function _asisDatosSemana(){
     const ret4 = R.filter(r => r.estado_puntualidad === 'retardo').length, falt4 = R.filter(r => r.tipo === 'F').length;
     const atender = ret4 >= 3 || falt4 >= 2 || tend === 'Empeora';
     const motivo = atender ? [ret4 >= 3 ? ret4 + ' retardos' : '', falt4 >= 2 ? falt4 + ' faltas' : '', tend === 'Empeora' ? 'va empeorando' : ''].filter(Boolean).join(', ') : '';
+    const notasDia = sem.filter(r => r.nota).map(r => { const dd = fechaDe(r.fecha); return ['dom','lun','mar','mié','jue','vie','sáb'][dd.getDay()] + ' ' + dd.getDate() + ': ' + r.nota; });
+    const comSem = comentariosSemana[c.id];
+    const notas = [comSem ? 'Comentario de la semana: ' + comSem : '', ...notasDia].filter(Boolean).join(' · ');
     return { num: c.numEmpleado || '', nombre: String(c.nombre || '').toUpperCase(),
       faltas: sem.filter(r => r.tipo === 'F').length, retardos: sem.filter(r => r.estado_puntualidad === 'retardo').length, precaucion: sem.filter(r => r.estado_puntualidad === 'precaucion').length,
-      notas: sem.filter(r => r.nota).map(r => { const dd = fechaDe(r.fecha); return ['dom','lun','mar','mié','jue','vie','sáb'][dd.getDay()] + ' ' + dd.getDate() + ': ' + r.nota; }).join(' · '),
+      notas,
       llegada: txt(prom(sem.filter(conHora).map(r => hm(r.hora_entrada)))), puntSem: pct(sem), puntMes: pct(delMes), tend, tcls, atencion: atender ? 'Atender' : '', motivo };
   });
   const nota = 'Faltas, retardos, precaución, llegada promedio y puntualidad semana corresponden a la semana. Puntualidad mes (' + mes[b.getMonth()] + ') va del día 1 del mes hasta el último día de esta semana. Puntualidad = chequeos puntuales entre el total de chequeos con hora (las faltas no cuentan en el porcentaje; se ven en la columna Faltas). La tendencia compara el retraso promedio de las 2 semanas más recientes contra las 2 anteriores (cambio de 3 min o más). "Atender" = 3 o más retardos o 2 o más faltas en las últimas 4 semanas, o tendencia a empeorar.';
@@ -19794,6 +19926,86 @@ function abrirChatCon(id, nombre){
    ═══════════════════════════════════════════════════════════════════ */
 const MP = { mes:null };
 function mpPuedeVerBono(){ return !!currentUser && ['supervisor','supervisor_regional','rh','direccion_ceo'].includes(currentUser.role); }
+/* ═══════════════════════════════════════════════════════════════════
+   NOTIFICACIONES PUSH — Fase 1 del plan de app móvil (22-dic-2026)
+   Tarjeta en "Mi perfil" para activar/desactivar los avisos del sistema
+   operativo en ESTE navegador/dispositivo (es por dispositivo, no por
+   cuenta: si alguien usa el teléfono y la computadora, activa en cada
+   uno por separado). Guarda la suscripción en push_subscripciones;
+   quien dispare un aviso (ver guardarAsignarHallazgo, por ejemplo)
+   llama a la función edge push-enviar con el/los user_id destino.
+   ═══════════════════════════════════════════════════════════════════ */
+function pushSoportado(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+// El navegador espera la llave VAPID como bytes, no como el texto base64url que generamos.
+function vapidComoBytes(base64url){
+  const pad = '='.repeat((4 - base64url.length % 4) % 4);
+  const base64 = (base64url + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const cruda = atob(base64);
+  const bytes = new Uint8Array(cruda.length);
+  for (let i = 0; i < cruda.length; i++) bytes[i] = cruda.charCodeAt(i);
+  return bytes;
+}
+async function renderMpPush(){
+  const box = document.getElementById('mp-push'); if (!box) return;
+  if (!pushSoportado()){
+    box.innerHTML = '<div class="panel" style="padding:14px;font-size:12px;color:var(--text3)">Este navegador no soporta notificaciones push.</div>';
+    return;
+  }
+  if (Notification.permission === 'denied'){
+    box.innerHTML = '<div class="panel" style="padding:14px"><div style="font-weight:700;font-size:13px">🔕 Notificaciones bloqueadas</div><div style="font-size:12px;color:var(--text2);margin-top:4px">Las bloqueaste antes en este navegador. Actívalas desde los ajustes del sitio (el ícono de candado/información junto a la dirección) para volver a intentar.</div></div>';
+    return;
+  }
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  if (sub){
+    box.innerHTML = `<div class="panel" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div style="font-weight:700;font-size:13px">🔔 Notificaciones activadas</div><div style="font-size:12px;color:var(--text2)">Te llegarán avisos a este dispositivo aunque no tengas la app abierta.</div></div>
+      <button class="btn sm" onclick="desactivarPush()">Desactivar aquí</button></div>`;
+  } else {
+    box.innerHTML = `<div class="panel" style="padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div style="font-weight:700;font-size:13px">🔔 Activar notificaciones</div><div style="font-size:12px;color:var(--text2)">Recibe avisos de Bio-centralis aunque no tengas la app abierta.</div></div>
+      <button class="btn sm primary" onclick="activarPush()">Activar</button></div>`;
+  }
+}
+async function activarPush(){
+  try {
+    const permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') return toast(permiso === 'denied' ? 'No se concedió el permiso de notificaciones' : 'No se activó', 'info');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidComoBytes(VAPID_PUBLIC_KEY) });
+    const json = sub.toJSON();
+    const { error } = await sb.from('push_subscripciones').upsert({
+      user_id: currentUser.userId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, user_agent: navigator.userAgent
+    }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    toast('Notificaciones activadas', 'success');
+    renderMpPush();
+  } catch(e){ toast('No se pudo activar: ' + (e.message || e), 'error'); }
+}
+async function desactivarPush(){
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub){
+      await sb.from('push_subscripciones').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    toast('Notificaciones desactivadas en este dispositivo', 'success');
+    renderMpPush();
+  } catch(e){ toast('No se pudo desactivar: ' + (e.message || e), 'error'); }
+}
+/* Llama a la función edge push-enviar. userIds puede ser un solo id o un arreglo. url es la
+   página interna a la que debe llevar al tocar el aviso (ver nav() y el listener de 'message'
+   del Service Worker en DOMContentLoaded). Nunca truena el flujo que la llama: un push es un
+   extra, no algo de lo que dependa completar la acción que lo originó. */
+async function enviarPush(userIds, titulo, cuerpo, pagina){
+  try {
+    const ids = Array.isArray(userIds) ? userIds : [userIds];
+    if (!ids.filter(Boolean).length) return;
+    await sb.functions.invoke('push-enviar', { body: { user_ids: ids, titulo, cuerpo, url: pagina ? ('#' + pagina) : './' } });
+  } catch(_e) { /* silencioso a propósito: ver nota arriba */ }
+}
+
 async function renderMiPerfil(){
   const mpCabInicial = document.getElementById('mp-cabecera'); if (mpCabInicial) mpCabInicial.innerHTML = skelLines(2);
   const { data: perfil } = await sb.from('profiles').select('usuario,correo_contacto').eq('id', currentUser.userId).single();
@@ -19825,6 +20037,7 @@ async function renderMiPerfil(){
     asisBox.innerHTML = '<div id="mp-asis-panel"></div>';
     renderPanelAsistencia(rows || [], h, 'mp-asis-panel');
   }
+  renderMpPush();
   mpScore();
   // Cumplimiento de rutas propio (solo operativos)
   const rutaBox = document.getElementById('mp-rutas');
@@ -20757,6 +20970,32 @@ document.addEventListener('DOMContentLoaded', async ()=>{
       e.preventDefault();
       document.querySelector('.sb').classList.toggle('hidden');
     }
+  });
+
+  // ── Service Worker (22-dic-2026, Fase 1 del plan de app móvil): cachea el cascarón de
+  // la app para que abra al instante, y es el canal que recibe las notificaciones push. ──
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(e => { try { Sentry.captureException(e); } catch(_){} });
+    // Al tocar una notificación (ver sw.js → notificationclick), el Service Worker nos avisa
+    // a qué pantalla interna navegar — la app ya está abierta, así que navegamos sin recargar.
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data?.tipo === 'push-click' && ev.data.url){
+        const pagina = String(ev.data.url).replace(/^#/, '').replace(/^\.\/$/, '');
+        if (pagina) nav(pagina, null);
+      }
+    });
+  }
+
+  // ── Historial del navegador para que el botón "atrás" (clave dentro del TWA de Android)
+  // navegue entre pantallas de Bio-centralis en vez de cerrar la app — ver el pushState
+  // agregado en nav(). Este es el paso inicial (para que el primer "atrás" tenga a dónde ir)
+  // y el que escucha cuando el usuario sí presiona "atrás". ──
+  history.replaceState({ page: 'dashboard' }, '');
+  window.addEventListener('popstate', (ev) => {
+    const pagina = ev.state?.page;
+    if (!pagina) return;
+    window._navDesdeHistorial = true;
+    try { nav(pagina, null); } finally { window._navDesdeHistorial = false; }
   });
 });
 
