@@ -1489,6 +1489,12 @@ select.form-input option{background:var(--bg2)}
       <button onclick="nav('ajustes',null)" title="Ajustes" aria-label="Ajustes" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--text2);cursor:pointer">
         <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 16 16" style="width:15px;height:15px"><circle cx="8" cy="8" r="2.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
       </button>
+      <div style="position:relative" onmouseenter="document.getElementById('ticket-ti-tip').style.opacity='1'" onmouseleave="document.getElementById('ticket-ti-tip').style.opacity='0'">
+        <div id="ticket-ti-tip" style="position:absolute;bottom:calc(100% + 8px);right:0;background:var(--surface2,#2a2a2a);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:10px;color:var(--text2);white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.4)">Levantar ticket de TI<div style="position:absolute;top:100%;right:12px;border:5px solid transparent;border-top-color:var(--border)"></div></div>
+        <button onclick="abrirTicketTI()" title="" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--text2);cursor:pointer">
+          <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M15 5l0 2M15 11l0 2M15 17l0 2M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2z"/></svg>
+        </button>
+      </div>
       <div style="position:relative" onmouseenter="document.getElementById('bug-tip').style.opacity='1'" onmouseleave="document.getElementById('bug-tip').style.opacity='0'">
         <div id="bug-tip" style="position:absolute;bottom:calc(100% + 8px);right:0;background:var(--surface2,#2a2a2a);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:10px;color:var(--text2);white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.4)">Reportar bug, error o crash<div style="position:absolute;top:100%;right:12px;border:5px solid transparent;border-top-color:var(--border)"></div></div>
         <button onclick="abrirReporteBug()" title="" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--text2);cursor:pointer">
@@ -2101,6 +2107,7 @@ select.form-input option{background:var(--bg2)}
   <div id="page-miperfil" class="page fadein" style="max-width:720px;margin:0 auto">
     <div class="panel" style="padding:18px" id="mp-cabecera"></div>
     <div id="mp-push" style="margin-top:12px"></div>
+    <div id="mp-tickets-ti" style="margin-top:12px"></div>
     <div id="mp-expediente"></div>
     <div id="mp-asistencia"></div>
     <div id="mp-score"></div>
@@ -2621,6 +2628,13 @@ select.form-input option{background:var(--bg2)}
               <div class="ph-title">Reportes de bugs <span class="tag warn" id="bugs-badge" style="margin-left:6px">0</span></div>
             </div>
             <div id="cfg-bugs-list"></div>
+          </div>
+          <div class="panel" data-cap="config" id="panel-tickets-ti" style="display:none">
+            <div class="ph">
+              <svg fill="none" stroke="var(--blue)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M15 5l0 2M15 11l0 2M15 17l0 2M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2z"/></svg>
+              <div class="ph-title">Tickets de TI <span class="tag warn" id="tickets-ti-badge" style="margin-left:6px">0</span></div>
+            </div>
+            <div id="cfg-tickets-ti-list"></div>
           </div>
           <div class="panel" data-cap="config" id="panel-analitica" style="display:none">
             <div class="ph">
@@ -3432,6 +3446,50 @@ select.form-input option{background:var(--bg2)}
     <div class="modal-foot">
       <button class="btn" onclick="closeModal('modal-bug')">Cancelar</button>
       <button class="btn primary" onclick="enviarReporteBug()">Enviar reporte</button>
+    </div>
+  </div>
+</div>
+
+<!-- TICKET DE TI (23-dic-2026): Marco pidió un botón junto al de bug para pedir soporte de TI
+     sin usar WhatsApp — que quede registrado, con evidencia, y que a Dirección le llegue para
+     aprobar/rechazar, poner fecha de atención y, si aplica, asignar un responsable. -->
+<div class="overlay" id="modal-ticket-ti" onclick="if(event.target===this)closeModal('modal-ticket-ti')">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">🎫 Levantar ticket de TI</div>
+      <button class="modal-close" onclick="closeModal('modal-ticket-ti')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:11px;color:var(--text2);margin-bottom:12px">Esto le llega directo a Dirección — nada de WhatsApp, y queda el registro de tu solicitud.</div>
+      <label class="form-lbl req">Categoría</label>
+      <select class="form-input" id="tti-categoria" style="margin-bottom:10px">
+        <option value="cuenta_correo">Correo / cuenta (activación, licencias, acceso)</option>
+        <option value="almacenamiento_nube">Almacenamiento en la nube</option>
+        <option value="equipo_nuevo">Actualización o solicitud de equipo (otra computadora, etc.)</option>
+        <option value="material">Material o accesorios (cables, monitor, teclado, etc.)</option>
+        <option value="software">Instalación o licencia de software</option>
+        <option value="acceso_sistema">Acceso o permisos a un sistema</option>
+        <option value="falla_tecnica">Falla técnica (no prende, no conecta, error, etc.)</option>
+        <option value="dispositivo_movil">Dispositivo móvil de operador (tablet/celular de trabajo)</option>
+        <option value="telefonia">Telefonía / línea (nueva línea, saldo, portabilidad)</option>
+        <option value="internet_red">Internet / red (WiFi, señal, VPN)</option>
+        <option value="camaras_telematica">Cámaras / telemática (Samsara)</option>
+        <option value="capacitacion">Capacitación o soporte de uso</option>
+        <option value="baja_cuenta">Baja de cuenta o equipo (alguien que sale de la empresa)</option>
+        <option value="respaldo_archivos">Respaldo o recuperación de archivos</option>
+        <option value="impresora">Impresora / escáner</option>
+        <option value="otro">Otro</option>
+      </select>
+      <label class="form-lbl req">Descripción</label>
+      <textarea class="form-input" id="tti-descripcion" rows="4" placeholder="Describe la situación con el mayor detalle posible…" style="margin-bottom:10px"></textarea>
+      <label class="form-lbl req">Evidencia <span style="font-weight:400;color:var(--text3)">(foto — o video si una foto no alcanza a mostrarlo; máx. 3 archivos)</span></label>
+      <input class="form-input" type="file" id="tti-evidencia" accept="image/jpeg,image/png,image/webp,video/mp4" multiple style="margin-bottom:6px">
+      <div style="font-size:10.5px;color:var(--text3);margin:-2px 0 10px">Cada video máx. 30 MB — recorta o comprime el clip antes de subirlo si pesa más.</div>
+      <div class="form-err" id="err-ticket-ti" style="margin-top:8px">—</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('modal-ticket-ti')">Cancelar</button>
+      <button class="btn primary" id="tti-btn-enviar" onclick="enviarTicketTI()">Enviar ticket</button>
     </div>
   </div>
 </div>
@@ -10583,6 +10641,220 @@ async function resolverBug(id){
   if (error){ toast(error.message,'error'); return; }
   toast('Reporte marcado como resuelto','success');
   renderBugsConfig();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   TICKETS DE TI (23-dic-2026) — Marco: "no me gusta que me manden
+   WhatsApp, además que quede el registro de la solicitud". Botón junto
+   al de reportar bug. Cualquiera levanta un ticket (categoría +
+   descripción + evidencia obligatoria); le llega a Dirección por push
+   (Fase 1, 22-dic-2026) para aprobar/rechazar (con motivo), poner
+   fecha de atención y, si no lo atiende Dirección misma, asignar un
+   responsable. Todo queda en tickets_ti — nada por WhatsApp.
+   ═══════════════════════════════════════════════════════════════════ */
+const TTI_CATEGORIAS = {
+  cuenta_correo: 'Correo / cuenta',
+  almacenamiento_nube: 'Almacenamiento en la nube',
+  equipo_nuevo: 'Actualización o solicitud de equipo',
+  material: 'Material o accesorios',
+  software: 'Instalación o licencia de software',
+  acceso_sistema: 'Acceso o permisos a un sistema',
+  falla_tecnica: 'Falla técnica',
+  dispositivo_movil: 'Dispositivo móvil de operador',
+  telefonia: 'Telefonía / línea',
+  internet_red: 'Internet / red',
+  camaras_telematica: 'Cámaras / telemática (Samsara)',
+  capacitacion: 'Capacitación o soporte de uso',
+  baja_cuenta: 'Baja de cuenta o equipo',
+  respaldo_archivos: 'Respaldo o recuperación de archivos',
+  impresora: 'Impresora / escáner',
+  otro: 'Otro'
+};
+const TTI_VIDEO_MAX_MB = 30;
+const TTI = { lista:[], personas:[] };
+
+function abrirTicketTI(){
+  if (!currentUser){ toast('Inicia sesión primero','error'); return; }
+  document.getElementById('tti-categoria').value = 'cuenta_correo';
+  document.getElementById('tti-descripcion').value = '';
+  document.getElementById('tti-evidencia').value = '';
+  document.getElementById('err-ticket-ti').classList.remove('show');
+  openModal('modal-ticket-ti');
+}
+
+async function enviarTicketTI(){
+  const categoria = fv('tti-categoria');
+  const descripcion = document.getElementById('tti-descripcion').value.trim();
+  const err = document.getElementById('err-ticket-ti');
+  err.classList.remove('show');
+  if (descripcion.length < 5){ err.textContent = 'Describe el problema con un poco más de detalle'; err.classList.add('show'); return; }
+  const input = document.getElementById('tti-evidencia');
+  const archivos = input ? [...(input.files || [])] : [];
+  if (!archivos.length){ err.textContent = 'Sube al menos una foto o video como evidencia'; err.classList.add('show'); return; }
+  if (archivos.length > 3){ err.textContent = 'Máximo 3 archivos'; err.classList.add('show'); return; }
+  for (const f of archivos){
+    if (!/^(image\/(jpeg|png|webp)|video\/mp4)$/.test(f.type)){ err.textContent = `"${f.name}" no es JPG, PNG, WebP o MP4`; err.classList.add('show'); return; }
+    if (/^video\//.test(f.type) && f.size > TTI_VIDEO_MAX_MB * 1024 * 1024){
+      err.textContent = `El video "${f.name}" pesa ${(f.size/1024/1024).toFixed(1)} MB; el máximo es ${TTI_VIDEO_MAX_MB} MB`;
+      err.classList.add('show'); return;
+    }
+  }
+  const btn = document.getElementById('tti-btn-enviar'); btn.disabled = true; btn.textContent = 'Enviando…';
+  const rutas = [];
+  try {
+    const idLocal = crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2));
+    for (let i = 0; i < archivos.length; i++){
+      const f = archivos[i];
+      const esVideo = /^video\//.test(f.type);
+      const blob = esVideo ? f : await redimensionarImagen(f, 1600, 0.82, false);
+      const path = `${currentUser.userId}/${idLocal}/${Date.now()}-${i + 1}.${esVideo ? 'mp4' : 'jpg'}`;
+      rutas.push(await subirArchivoStorage('tickets-ti', path, blob));
+    }
+    const { data, error } = await sb.rpc('tickets_ti_crear', { p_categoria: categoria, p_descripcion: descripcion, p_evidencia: rutas });
+    if (error) throw error;
+    await audit('ti', `Ticket de TI levantado: ${TTI_CATEGORIAS[categoria] || categoria} · Folio ${data.folio}`, 'a');
+    closeModal('modal-ticket-ti');
+    toast('Ticket enviado a Dirección · Folio ' + data.folio, 'success');
+    // Push a Dirección (ella no es visible por profiles_select para quien no es RH/Dirección,
+    // por eso personas_direccion_activa() en vez de consultar profiles directo).
+    const { data: dir } = await sb.rpc('personas_direccion_activa');
+    enviarPush((dir || []).map(d => d.id), 'Nuevo ticket de TI', `${currentUser.name}: ${TTI_CATEGORIAS[categoria] || categoria}`, 'configuracion');
+    renderMpTicketsTI();
+  } catch(e){
+    if (rutas.length) await sb.storage.from('tickets-ti').remove(rutas);
+    err.textContent = e.message || String(e); err.classList.add('show');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Enviar ticket';
+  }
+}
+
+async function ttiVerEvidencia(path){
+  try { window.open(await urlFirmadaStorage('tickets-ti', path, 120), '_blank'); }
+  catch(e){ toast('No se pudo abrir la evidencia: ' + (e.message || e), 'error'); }
+}
+
+function ttiEstadoTag(e){
+  return { pendiente:['a','Pendiente'], aprobado:['b','Aprobado'], rechazado:['r','Rechazado'], atendido:['g','Atendido'] }[e] || ['m', e];
+}
+
+async function renderTicketsTIConfig(){
+  const panel = document.getElementById('panel-tickets-ti');
+  const cont = document.getElementById('cfg-tickets-ti-list');
+  const badge = document.getElementById('tickets-ti-badge');
+  if (!panel || !cont) return;
+  if (currentUser?.role !== 'direccion_ceo'){ panel.style.display = 'none'; return; }
+  panel.style.display = 'block'; cont.innerHTML = skelCards(2);
+  const { data, error } = await sb.from('tickets_ti').select('*').order('created_at', { ascending:false }).limit(100);
+  if (error){ panel.style.display = 'none'; return; }
+  TTI.lista = data || [];
+  const pendientes = TTI.lista.filter(t => t.estado === 'pendiente');
+  if (badge) badge.textContent = pendientes.length;
+  if (!TTI.lista.length){
+    cont.innerHTML = '<div class="empty" style="padding:24px"><div class="empty-sub">Sin tickets de TI</div></div>';
+    return;
+  }
+  cont.innerHTML = TTI.lista.map(t => {
+    const [color, etiqueta] = ttiEstadoTag(t.estado);
+    return `<div class="doc-row" style="align-items:flex-start">
+      <div style="flex:1">
+        <div class="doc-name">${esc(t.folio)} · ${esc(t.solicitado_nombre)} <span class="tag ${color}" style="margin-left:4px">${etiqueta}</span></div>
+        <div class="doc-meta">${esc(TTI_CATEGORIAS[t.categoria] || t.categoria)} · ${new Date(t.created_at).toLocaleString('es-MX')}</div>
+        <div class="doc-meta" style="margin-top:4px;color:var(--text2)">${esc(t.descripcion)}</div>
+        ${(t.evidencia || []).length ? `<div style="margin-top:6px">${t.evidencia.map(e => `<a href="#" onclick="ttiVerEvidencia('${e}');return false" style="font-size:11px;margin-right:10px">${/\.mp4$/i.test(e) ? '🎬 Ver video' : '📷 Ver foto'}</a>`).join('')}</div>` : ''}
+        ${t.estado === 'aprobado' ? `<div class="doc-meta" style="margin-top:4px">Se atiende: ${esc(t.fecha_atencion || '—')} · Responsable: ${esc(t.responsable_nombre || 'Dirección')}</div>` : ''}
+        ${t.estado === 'rechazado' ? `<div class="doc-meta" style="margin-top:4px;color:var(--red)">Motivo: ${esc(t.motivo_rechazo || '')}</div>` : ''}
+      </div>
+      ${t.estado === 'pendiente' ? `<button class="btn sm primary" onclick="ttiAbrirDecidir('${t.id}')">Decidir</button>` : ''}
+      ${t.estado === 'aprobado' ? `<button class="btn sm" onclick="ttiMarcarAtendido('${t.id}')">Marcar atendido</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function ttiAbrirDecidir(id){
+  const t = TTI.lista.find(x => x.id === id); if (!t) return;
+  if (!TTI.personas.length){
+    const { data } = await sb.from('profiles').select('id,nombre,role').eq('activo', true).order('nombre');
+    TTI.personas = (data || []).map(p => [p.id, `${p.nombre} (${ROLES[p.role]?.label || p.role})`]);
+  }
+  const cuerpo = `
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${esc(t.solicitado_nombre)} · ${esc(TTI_CATEGORIAS[t.categoria] || t.categoria)}<br>${esc(t.descripcion)}</div>
+    <label class="form-lbl">Decisión</label>
+    <select class="form-input" id="tid-estado" style="margin-bottom:10px" onchange="ttiToggleCamposDecision()">
+      <option value="aprobado">Aprobar</option>
+      <option value="rechazado">Rechazar</option>
+    </select>
+    <div id="tid-wrap-aprobado">
+      <label class="form-lbl req">Fecha en que se va a atender</label>
+      <input class="form-input" type="date" id="tid-fecha" style="margin-bottom:10px">
+      ${finBuscador('Responsable (opcional — si no eliges a nadie, queda contigo)', 'tid-responsable', TTI.personas, '', 'Buscar personal…')}
+    </div>
+    <div id="tid-wrap-rechazado" style="display:none">
+      <label class="form-lbl req">Motivo del rechazo</label>
+      <textarea class="form-input" id="tid-motivo" rows="3" style="margin-bottom:10px"></textarea>
+    </div>`;
+  finModal('Ticket ' + (t.folio || ''), cuerpo, () => ttiGuardarDecision(id), 'Guardar');
+}
+
+function ttiToggleCamposDecision(){
+  const ap = fv('tid-estado') === 'aprobado';
+  const wa = document.getElementById('tid-wrap-aprobado'), wr = document.getElementById('tid-wrap-rechazado');
+  if (wa) wa.style.display = ap ? 'block' : 'none';
+  if (wr) wr.style.display = ap ? 'none' : 'block';
+}
+
+async function ttiGuardarDecision(id){
+  const estado = fv('tid-estado');
+  if (estado === 'aprobado'){
+    const fecha = fv('tid-fecha'); if (!fecha) return finErr('Pon la fecha en que se va a atender');
+    const respId = fv('tid-responsable') || null;
+    const { data, error } = await sb.rpc('tickets_ti_decidir', { p_id:id, p_estado:'aprobado', p_fecha_atencion:fecha, p_responsable_id:respId });
+    if (error) return finErr(error.message);
+    await audit('ti', `Ticket de TI aprobado · Folio ${data.folio}`, 'g');
+    toast('Ticket aprobado', 'success');
+    enviarPush(data.solicitado_por, 'Tu ticket fue aprobado', `Folio ${data.folio} — se atenderá el ${fecha}`, 'miperfil');
+    if (respId && respId !== currentUser.userId) enviarPush(respId, 'Se te asignó un ticket de TI', `Folio ${data.folio}: ${data.descripcion}`, 'miperfil');
+  } else {
+    const motivo = (fv('tid-motivo') || '').trim(); if (motivo.length < 3) return finErr('Escribe el motivo del rechazo');
+    const { data, error } = await sb.rpc('tickets_ti_decidir', { p_id:id, p_estado:'rechazado', p_motivo_rechazo:motivo });
+    if (error) return finErr(error.message);
+    await audit('ti', `Ticket de TI rechazado · Folio ${data.folio}`, 'r');
+    toast('Ticket rechazado', 'success');
+    enviarPush(data.solicitado_por, 'Tu ticket fue rechazado', `Folio ${data.folio} — motivo: ${motivo}`, 'miperfil');
+  }
+  renderTicketsTIConfig();
+}
+
+async function ttiMarcarAtendido(id){
+  const { data, error } = await sb.rpc('tickets_ti_marcar_atendido', { p_id:id });
+  if (error){ toast(error.message, 'error'); return; }
+  await audit('ti', `Ticket de TI atendido · Folio ${data.folio}`, 'g');
+  toast('Marcado como atendido', 'success');
+  enviarPush(data.solicitado_por, 'Tu ticket ya fue atendido', `Folio ${data.folio}`, 'miperfil');
+  renderTicketsTIConfig();
+  renderMpTicketsTI();
+}
+
+async function renderMpTicketsTI(){
+  const box = document.getElementById('mp-tickets-ti'); if (!box || !currentUser) return;
+  const { data, error } = await sb.from('tickets_ti').select('*')
+    .or(`solicitado_por.eq.${currentUser.userId},responsable_id.eq.${currentUser.userId}`)
+    .order('created_at', { ascending:false }).limit(10);
+  if (error || !data || !data.length){ box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="panel" style="padding:14px">
+    <div style="font-weight:700;font-size:13px;margin-bottom:8px">🎫 Tickets de TI</div>
+    ${data.map(t => {
+      const [color, etiqueta] = ttiEstadoTag(t.estado);
+      const soyResponsable = t.responsable_id === currentUser.userId && t.estado === 'aprobado';
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border)">
+        <div style="min-width:0">
+          <div style="font-size:12px"><b>${esc(t.folio)}</b> · ${esc(TTI_CATEGORIAS[t.categoria] || t.categoria)} <span class="tag ${color}" style="margin-left:4px">${etiqueta}</span></div>
+          ${t.estado === 'aprobado' ? `<div style="font-size:11px;color:var(--text2)">Se atiende: ${esc(t.fecha_atencion||'—')}${t.responsable_nombre ? ' · ' + esc(t.responsable_nombre) : ''}</div>` : ''}
+          ${t.estado === 'rechazado' ? `<div style="font-size:11px;color:var(--red)">Motivo: ${esc(t.motivo_rechazo||'')}</div>` : ''}
+        </div>
+        ${soyResponsable ? `<button class="btn sm" onclick="ttiMarcarAtendido('${t.id}')">Atendido</button>` : ''}
+      </div>`;
+    }).join('')}
+  </div>`;
 }
 
 /* ── Analítica de uso — solo Dirección ── */
@@ -20028,6 +20300,7 @@ async function renderMiPerfil(){
     renderPanelAsistencia(rows || [], h, 'mp-asis-panel');
   }
   renderMpPush();
+  renderMpTicketsTI();
   mpScore();
   // Cumplimiento de rutas propio (solo operativos)
   const rutaBox = document.getElementById('mp-rutas');
@@ -20693,6 +20966,7 @@ async function renderConfig(){
   renderAreasConfig();
   renderSolicitudesConfig();
   renderBugsConfig();
+  renderTicketsTIConfig();
   renderAnaliticaConfig();
   renderRespaldoPanel();
   renderUsuariosConfig();
