@@ -83,7 +83,12 @@ self.addEventListener('push', (ev) => {
    navega ahí dentro (sin abrir una pestaña nueva); si no hay ninguna, abre una. */
 self.addEventListener('notificationclick', (ev) => {
   ev.notification.close();
-  const destino = ev.notification.data?.url || './';
+  // Lote 1 de seguridad (23-dic-2026): el aviso solo puede llevar a una pantalla de la propia
+  // app ("#bandeja") o al inicio. Si llega cualquier otra cosa (un enlace a otro sitio,
+  // "javascript:", etc.) se abre el inicio de Bio-centralis. Es la misma regla que aplica la
+  // función push-enviar; aquí se repite por si algún día llega un aviso por otro camino.
+  const crudo = String(ev.notification.data?.url || './');
+  const destino = /^#[A-Za-z0-9_-]{1,40}$/.test(crudo) ? crudo : './';
   ev.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
       for (const cliente of lista) {
