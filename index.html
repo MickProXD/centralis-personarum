@@ -2993,6 +2993,12 @@ select.form-input option{background:var(--bg2)}
     </div>
     <div class="modal-body">
       <div id="pub-autor" style="display:flex;align-items:center;gap:10px;margin-bottom:12px"></div>
+      <div id="pub-apollo-wrap" style="display:none">
+        <label class="sw" for="pub-como-apollo" style="margin-bottom:10px;font-size:11px">
+          <input type="checkbox" id="pub-como-apollo" onchange="toggleComoApollo()">
+          <span class="sw-track"><span class="sw-thumb"></span></span>🐾 Publicar como Apollo (mascota de Bio-centralis)
+        </label>
+      </div>
       <label class="form-lbl">Categoría</label>
       <select class="form-input" id="pub-categoria" style="margin-bottom:10px">
         <option value="Aviso">Aviso</option>
@@ -3000,6 +3006,7 @@ select.form-input option{background:var(--bg2)}
         <option value="Reconocimiento">Reconocimiento</option>
         <option value="Recordatorio">Recordatorio</option>
         <option value="Seguridad">Seguridad</option>
+        <option value="Apollo" style="display:none">🐾 Apollo</option>
       </select>
       <div id="pub-she-wrap" style="display:none">
         <div style="font-size:10.5px;color:var(--text3);margin:-4px 0 8px">Como SHE, solo puedes publicar en el Muro sobre seguridad. Elige el tipo de aviso.</div>
@@ -14402,10 +14409,31 @@ function abrirNuevaPublicacion(conFoto){
   document.getElementById('err-publicacion').classList.remove('show');
   _pubImgs.forEach(m => URL.revokeObjectURL(m.url)); _pubImgs = [];
   renderPubPreview();
-  const pa = document.getElementById('pub-autor');
-  if (pa) pa.innerHTML = `${avatarHtml(currentUser.userId, currentUser.name, 40)}<div style="font-size:13px;font-weight:700">${esc(currentUser.name)}</div>`;
+  // "Publicar como Apollo": solo RH/Dirección la ven (mismas manos que ya pueden publicar
+  // cualquier cosa en el Muro — Apollo no añade ningún permiso nuevo, solo cambia la firma
+  // visual de la publicación a autor_id:null / autor_nombre:'Apollo').
+  const wrapApollo = document.getElementById('pub-apollo-wrap');
+  wrapApollo.style.display = (!esShe && puedePublicarComoApollo()) ? 'block' : 'none';
+  document.getElementById('pub-como-apollo').checked = false;
+  toggleComoApollo();
   openModal('modal-publicacion');
   if (conFoto === true) document.getElementById('pub-imgs-input').click();
+}
+function toggleComoApollo(){
+  const comoApollo = document.getElementById('pub-como-apollo').checked;
+  const catSel = document.getElementById('pub-categoria');
+  const pa = document.getElementById('pub-autor');
+  const txt = document.getElementById('pub-contenido');
+  if (comoApollo){
+    catSel.value = 'Apollo'; catSel.disabled = true;
+    if (pa) pa.innerHTML = `${avatarHtml(null, 'Apollo', 40)}<div><div style="font-size:13px;font-weight:700">Apollo</div><div style="font-size:10px;color:var(--text3)">Publicando ${esc(currentUser.name)} en su nombre</div></div>`;
+    txt.placeholder = '¿Qué quiere compartir Apollo con la comunidad Bio? 🐾';
+  } else {
+    catSel.disabled = currentUser.role === 'she';
+    if (!catSel.disabled && catSel.value === 'Apollo') catSel.value = 'Aviso';
+    if (pa) pa.innerHTML = `${avatarHtml(currentUser.userId, currentUser.name, 40)}<div style="font-size:13px;font-weight:700">${esc(currentUser.name)}</div>`;
+    txt.placeholder = 'Escribe el comunicado...';
+  }
 }
 async function agregarImagenesPub(input){
   const files = [...input.files]; input.value = '';
@@ -14429,6 +14457,7 @@ async function guardarPublicacion(){
   const falla = m => { err.textContent = m; err.classList.add('show'); };
   const esShe = currentUser.role === 'she';
   if (!muroEsRHoDir() && !esShe){ falla('Solo RH, Dirección y SHE pueden publicar'); return; }
+  const comoApollo = !esShe && puedePublicarComoApollo() && document.getElementById('pub-como-apollo').checked;
   const categoria = esShe ? 'Seguridad' : document.getElementById('pub-categoria').value;
   const tipoAviso = esShe ? fv('pub-tipo-aviso') : null;
   if (esShe && !tipoAviso){ falla('Elige el tipo de aviso de seguridad'); return; }
@@ -14443,7 +14472,7 @@ async function guardarPublicacion(){
       paths.push(p);
     }
     const { data: creada, error } = await sb.from('publicaciones').insert({
-      id: pid, autor_id: currentUser.userId, autor_nombre: currentUser.name,
+      id: pid, autor_id: comoApollo ? null : currentUser.userId, autor_nombre: comoApollo ? 'Apollo' : currentUser.name,
       categoria, tipo_aviso: tipoAviso,
       contenido, fijado: document.getElementById('pub-fijado').checked, imagenes: paths
     }).select('contenido').single();
@@ -14452,7 +14481,7 @@ async function guardarPublicacion(){
   } catch(e){ falla(e.message || String(e)); btn.disabled = false; return; }
   btn.disabled = false;
   _pubImgs.forEach(m => URL.revokeObjectURL(m.url)); _pubImgs = [];
-  await audit('config', 'Publicación nueva en el muro' + (paths.length ? ` (${paths.length} imagen${paths.length>1?'es':''})` : ''), 'g');
+  await audit('config', (comoApollo ? 'Publicación nueva en el muro como Apollo' : 'Publicación nueva en el muro') + (paths.length ? ` (${paths.length} imagen${paths.length>1?'es':''})` : ''), 'g');
   closeModal('modal-publicacion');
   renderMuro();
   toast('Publicado','success');
@@ -14492,9 +14521,15 @@ function muroGrid(p){
 const MURO = { pubs:[], reacs:[], coms:[], abierta:null };
 const MURO_REAC = [['me_gusta','👍','Me gusta'], ['me_encanta','❤️','Me encanta'], ['celebro','🎉','Lo celebro'], ['aplauso','👏','Aplausos']];
 const muroEsRHoDir = () => currentUser.role === 'rh' || currentUser.role === 'direccion_ceo';
+// Apollo solo lo puede "usar" el perfil de Marco (id fijo), no cualquier cuenta con rol
+// direccion_ceo (hay más de una: la de Marco, la de su papá y la de Daniela) ni RH. La
+// restricción real vive en la RLS de "publicaciones_insert"; esto solo oculta el switch
+// en el cliente para quien de todos modos no podría usarlo.
+const ID_APOLLO_DIRECCION = '05115eeb-9c8e-495f-bab3-38c995ab50e6';
+const puedePublicarComoApollo = () => currentUser.userId === ID_APOLLO_DIRECCION;
 /* SHE puede publicar en el Muro, pero solo avisos de seguridad (categoría fija "Seguridad") */
 const muroPuedePublicar = () => muroEsRHoDir() || currentUser.role === 'she';
-const muroEtiquetaPub = p => `${esc(p.categoria)}${p.tipo_aviso ? ' · ' + esc(SHE_AVISO_TIPOS[p.tipo_aviso] || p.tipo_aviso) : ''}`;
+const muroEtiquetaPub = p => `${p.categoria === 'Apollo' ? '🐾 Apollo' : esc(p.categoria)}${p.tipo_aviso ? ' · ' + esc(SHE_AVISO_TIPOS[p.tipo_aviso] || p.tipo_aviso) : ''}`;
 const muroPuedeBorrar = p => muroEsRHoDir() || (currentUser.role === 'she' && p.categoria === 'Seguridad');
 
 function muroBarraReacciones(p){
@@ -15706,7 +15741,7 @@ async function renderMuro(){
         ${avatarHtml(p.autor_id, p.autor_nombre, 40)}
         <div style="min-width:0;flex:1">
           <div style="font-size:13px;font-weight:700;color:var(--text)">${esc(p.autor_nombre||'—')}</div>
-          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag ${p.categoria==='Seguridad'?'r':'b'}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span>${muroFijadoActivo(p) ? ' · 📌 Fijado' : ''}</div>
+          <div style="font-size:10px;color:var(--text3)">${tiempoRel(p.created_at)} · <span class="tag ${p.categoria==='Seguridad'?'r':(p.categoria==='Apollo'?'g':'b')}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span>${muroFijadoActivo(p) ? ' · 📌 Fijado' : ''}</div>
         </div>
         ${muroPuedeBorrar(p) ? `<button class="btn sm danger" title="Eliminar" onclick="event.stopPropagation();eliminarPublicacion('${p.id}')">🗑</button>` : ''}
       </div>
@@ -15797,7 +15832,7 @@ function pintarPublicacion(id){
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
       ${avatarHtml(p.autor_id, p.autor_nombre, 44)}
       <div><div style="font-size:14px;font-weight:700">${esc(p.autor_nombre || '—')}</div>
-      <div style="font-size:10px;color:var(--text3)">${new Date(p.created_at).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' })} · <span class="tag ${p.categoria==='Seguridad'?'r':'b'}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span></div></div>
+      <div style="font-size:10px;color:var(--text3)">${new Date(p.created_at).toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' })} · <span class="tag ${p.categoria==='Seguridad'?'r':(p.categoria==='Apollo'?'g':'b')}" style="padding:1px 6px">${muroEtiquetaPub(p)}</span></div></div>
     </div>
     ${p.contenido ? `<div style="font-size:15px;line-height:1.55;white-space:pre-wrap;margin-bottom:12px">${esc(p.contenido)}</div>` : ''}
     ${n ? `<div style="display:grid;grid-template-columns:${n === 1 ? '1fr' : '1fr 1fr'};gap:3px;margin-bottom:12px">${im.map((u, i) => `<img src="${u}" alt="" onclick="verImagenMuro(this.src)" style="width:100%;display:block;cursor:zoom-in;object-fit:cover;border-radius:6px;${n === 1 ? 'max-height:480px' : 'height:200px'};${n === 3 && i === 0 ? 'grid-column:1/3;' : ''}">`).join('')}</div>` : ''}
