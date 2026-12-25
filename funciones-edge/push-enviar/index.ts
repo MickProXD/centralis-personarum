@@ -6,11 +6,15 @@
 // mandara un aviso con título, texto y enlace libres a hasta 200 personas. Con eso alguien
 // podía mandar a toda la empresa un aviso "de Bio-centralis" que abriera una página falsa.
 // Su propio comentario ya lo dejaba como pendiente. Esta versión cierra eso así:
-//   1) Quién puede mandar: Dirección o RH (a cualquier cuenta activa), o quien tiene Bandeja
-//      de Monitoreo (supervisor, monitoreo, Dirección o permiso de Bandeja), y estos solo a las
-//      personas que se pueden asignar como responsables de un hallazgo (la misma lista que ya
-//      usa el selector, función personas_asignables_hallazgo). Es el único uso que tiene hoy
-//      la app: avisar "Hallazgo asignado".
+//   1) A quién puede mandar cada quien (se filtra la lista; lo que no cabe, no se manda):
+//      - Dirección o RH: a cualquier cuenta activa (avisos de tickets aprobados, etc.).
+//      - Cualquier cuenta: a Dirección (aviso de "Nuevo ticket de TI", función
+//        personas_direccion_activa).
+//      - Quien tiene Bandeja de Monitoreo: a las personas asignables como responsables de un
+//        hallazgo (aviso "Hallazgo asignado", función personas_asignables_hallazgo).
+//      - El responsable de un ticket de TI: a quien lo levantó (aviso "Tu ticket ya fue
+//        atendido").
+//      Son justo los usos que tiene hoy la app (actualizado 25-dic-2026 con Tickets de TI).
 //   2) A quién: solo ids válidos, sin repetidos, máximo 50, y solo cuentas activas.
 //   3) El enlace solo puede ser una pantalla de la app ("#bandeja") o el inicio ("./").
 //   4) Título y texto sin caracteres de control y con largo máximo.
@@ -43,12 +47,11 @@ Deno.serve(async (req: Request) => {
     const { data: u } = await caller.auth.getUser();
     if (!u?.user) return j({ error: "No autenticado" }, 401);
 
-    // 1) ¿Quién llama?
+    // 1) ¿Quién llama? (las respuestas son sobre la persona de la sesión)
     const [{ data: esRhDir }, { data: esBandeja }] = await Promise.all([
       caller.rpc("is_rh_or_direccion"),
       caller.rpc("is_bandeja_role"),
     ]);
-    if (!esRhDir && !esBandeja) return j({ error: "Sin permiso para mandar avisos" }, 403);
 
     // 2) Limpieza de lo que llega.
     const body = await req.json().catch(() => ({}));
@@ -66,12 +69,21 @@ Deno.serve(async (req: Request) => {
     const setActivos = new Set((activos ?? []).map((p: { id: string }) => p.id));
     userIds = userIds.filter((id) => setActivos.has(id));
 
-    // Si no es RH/Dirección, solo a personas asignables como responsables de un hallazgo.
+    // Si no es RH/Dirección, solo a quien le corresponde según los usos de la app (ver arriba).
     if (!esRhDir) {
-      const { data: asignables, error: asErr } = await caller.rpc("personas_asignables_hallazgo");
-      if (asErr) return j({ error: asErr.message }, 500);
-      const setAsig = new Set((asignables ?? []).map((p: { id: string }) => p.id));
-      userIds = userIds.filter((id) => setAsig.has(id));
+      const permitidos = new Set<string>();
+      const { data: dir, error: dirErr } = await caller.rpc("personas_direccion_activa");
+      if (dirErr) return j({ error: dirErr.message }, 500);
+      (dir ?? []).forEach((p: { id: string }) => permitidos.add(p.id));
+      if (esBandeja) {
+        const { data: asignables, error: asErr } = await caller.rpc("personas_asignables_hallazgo");
+        if (asErr) return j({ error: asErr.message }, 500);
+        (asignables ?? []).forEach((p: { id: string }) => permitidos.add(p.id));
+      }
+      const { data: tickets, error: tErr } = await admin.from("tickets_ti").select("solicitado_por").eq("responsable_id", u.user.id);
+      if (tErr) return j({ error: tErr.message }, 500);
+      (tickets ?? []).forEach((t: { solicitado_por: string }) => permitidos.add(t.solicitado_por));
+      userIds = userIds.filter((id) => permitidos.has(id));
     }
     if (!userIds.length) return j({ ok: true, enviados: 0, fallidos: 0, suscripciones_limpiadas: 0 });
 

@@ -3,7 +3,7 @@
 -- Proyecto Supabase: Bioambientalistik
 --
 -- QUÉ ES: un lote de cambios a la base de datos que cierra los huecos
--- encontrados en la revisión del 10-dic (y los del 18-dic, secciones 7 y 8;
+-- encontrados en la revisión del 10-dic (y los del 18 al 25-dic, secciones 7 a 9;
 -- el hueco de la sección 7 ya lo cerró Marco el 21-dic, queda refuerzo).
 -- NO cambia ninguna regla de
 -- roles que ya funciona (asistencias, salud, Bio-Bono, bancarios, etc.
@@ -344,6 +344,75 @@ create policy storage_asistencias_ins on storage.objects
     and (select public.tiene_permiso_modulo('visita_asistencia', 'lectura'))
   );
 
+-- ---------------------------------------------------------------------
+-- 9) Publicar "como Apollo" en el Bio-Muro (agregado 25-dic-2026).
+--
+--    El 24-dic Marco dejó la regla de que solo su cuenta publica como
+--    Apollo (autor_id vacío). La regla nueva quedó bien en la política de
+--    RH/Dirección, pero había tres caminos por los que todavía se podía:
+--      a) SHE tiene su propia política para publicar en "Seguridad" y esa
+--         no revisaba el autor: podía publicar como Apollo.
+--      b) Al EDITAR una publicación (RH/Dirección, o SHE en Seguridad) se
+--         podía cambiar el autor a vacío o el nombre a "Apollo", y así
+--         convertir un post propio en uno de Apollo.
+--      c) Al publicar, RH/Dirección podían poner como autor el id de OTRA
+--         persona (la regla solo pedía que no fuera vacío).
+--    Qué se hace (la app ya publica siempre con el autor de quien publica,
+--    así que nada cambia para el uso normal):
+--      - Publicar: el autor tiene que ser quien publica; o vacío con
+--        nombre "Apollo", solo desde la cuenta de Marco.
+--      - SHE: igual, el autor tiene que ser quien publica.
+--      - Un disparador impide cambiar autor o nombre de autor al editar.
+--      - Una regla de la tabla (check) amarra que "Apollo" solo va con
+--        autor vacío y al revés. Las 10 publicaciones de hoy la cumplen.
+-- ---------------------------------------------------------------------
+drop policy if exists publicaciones_insert on public.publicaciones;
+create policy publicaciones_insert on public.publicaciones
+  for insert to authenticated
+  with check (
+    public.is_rh_or_direccion()
+    and (
+      autor_id = (select auth.uid())
+      or (autor_id is null and (select auth.uid()) = '05115eeb-9c8e-495f-bab3-38c995ab50e6'::uuid)
+    )
+  );
+
+drop policy if exists publicaciones_ins_she on public.publicaciones;
+create policy publicaciones_ins_she on public.publicaciones
+  for insert to authenticated
+  with check (
+    public.is_she() and categoria = 'Seguridad'
+    and autor_id = (select auth.uid())
+  );
+
+alter table public.publicaciones
+  add constraint publicaciones_apollo_coherente check (
+    (autor_id is null and autor_nombre = 'Apollo')
+    or (autor_id is not null and autor_nombre is distinct from 'Apollo')
+  ) not valid;
+alter table public.publicaciones validate constraint publicaciones_apollo_coherente;
+
+create or replace function public.publicaciones_autor_fijo()
+ returns trigger
+ language plpgsql
+ set search_path to 'public'
+as $function$
+begin
+  -- Sin usuario de sesión (procesos del servidor) no se revisa.
+  if (select auth.uid()) is not null
+     and (new.autor_id is distinct from old.autor_id
+          or new.autor_nombre is distinct from old.autor_nombre) then
+    raise exception 'No se puede cambiar el autor de una publicación';
+  end if;
+  return new;
+end $function$;
+revoke execute on function public.publicaciones_autor_fijo() from public, anon, authenticated;
+
+drop trigger if exists publicaciones_autor_fijo on public.publicaciones;
+create trigger publicaciones_autor_fijo
+  before update on public.publicaciones
+  for each row execute function public.publicaciones_autor_fijo();
+
 commit;
 
 -- =====================================================================
@@ -374,4 +443,8 @@ commit;
 -- update storage.buckets set file_size_limit = null, allowed_mime_types = null where id = 'asistencias';
 -- (las políticas de Visita y de la foto se restauran con el texto original
 --  de la migración asistencias_tipo_visita del 18-dic)
+-- drop trigger if exists publicaciones_autor_fijo on public.publicaciones;
+-- drop function if exists public.publicaciones_autor_fijo();
+-- alter table public.publicaciones drop constraint if exists publicaciones_apollo_coherente;
+-- (publicaciones_insert y publicaciones_ins_she se restauran con su texto del 24-dic)
 -- commit;

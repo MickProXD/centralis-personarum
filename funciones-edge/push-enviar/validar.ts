@@ -27,10 +27,11 @@ export function limpiarTexto(entrada: unknown, max: number): string {
 }
 
 // El enlace del aviso SOLO puede llevar a una pantalla de la propia app ("#bandeja", etc.)
-// o al inicio ("./"). Cualquier otra cosa (un https://... de otro sitio, "javascript:", etc.)
-// se cambia por "./". Así nadie puede usar un aviso de Bio-centralis para mandar a alguien a
-// una página falsa.
+// o al inicio ("./"). "./miperfil" (como lo manda el recordatorio diario de tickets) se
+// convierte en "#miperfil", que es la forma que entiende la app. Cualquier otra cosa (un
+// https://... de otro sitio, "javascript:", etc.) se cambia por "./". Así nadie puede usar un
+// aviso de Bio-centralis para mandar a alguien a una página falsa.
 export function limpiarDestino(entrada: unknown): string {
-  const u = String(entrada ?? "").trim();
-  return /^#[A-Za-z0-9_-]{1,40}$/.test(u) ? u : "./";
+  const m = /^(?:#|\.\/)([A-Za-z0-9_-]{1,40})$/.exec(String(entrada ?? "").trim());
+  return m ? "#" + m[1] : "./";
 }

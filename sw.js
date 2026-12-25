@@ -84,17 +84,22 @@ self.addEventListener('push', (ev) => {
 self.addEventListener('notificationclick', (ev) => {
   ev.notification.close();
   // Lote 1 de seguridad (23-dic-2026): el aviso solo puede llevar a una pantalla de la propia
-  // app ("#bandeja") o al inicio. Si llega cualquier otra cosa (un enlace a otro sitio,
+  // app ("#bandeja") o al inicio. "./miperfil" (como lo manda el recordatorio diario de
+  // tickets de TI) se cambia a "#miperfil", que es la forma que entiende la app; antes abría
+  // una dirección que no existe. Si llega cualquier otra cosa (un enlace a otro sitio,
   // "javascript:", etc.) se abre el inicio de Bio-centralis. Es la misma regla que aplica la
-  // función push-enviar; aquí se repite por si algún día llega un aviso por otro camino.
-  const crudo = String(ev.notification.data?.url || './');
-  const destino = /^#[A-Za-z0-9_-]{1,40}$/.test(crudo) ? crudo : './';
+  // función push-enviar; aquí se repite porque el recordatorio diario no pasa por ella.
+  // Ojo: si no hay ventana abierta, se abre "./#pagina" y no "#pagina" solo, porque una
+  // dirección que empieza con "#" se toma relativa a este archivo (sw.js) y abriría sw.js.
+  const m = /^(?:#|\.\/)([A-Za-z0-9_-]{1,40})$/.exec(String(ev.notification.data?.url || './'));
+  const destino = m ? '#' + m[1] : './';
+  const abrir = m ? './#' + m[1] : './';
   ev.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
       for (const cliente of lista) {
         if ('focus' in cliente) { cliente.postMessage({ tipo: 'push-click', url: destino }); return cliente.focus(); }
       }
-      return self.clients.openWindow(destino);
+      return self.clients.openWindow(abrir);
     })
   );
 });

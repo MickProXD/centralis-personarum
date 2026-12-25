@@ -17,8 +17,9 @@ assert.equal(limpiarTexto(undefined, 10), "");
 // Destino: lo que usa la app hoy sigue igual
 assert.equal(limpiarDestino("#bandeja"), "#bandeja");
 assert.equal(limpiarDestino("./"), "./");
+assert.equal(limpiarDestino("./miperfil"), "#miperfil");
 // y nada de afuera pasa
-for (const malo of ["https://sitio-falso.com", "//sitio-falso.com", "javascript:alert(1)", "#a b", "#" + "x".repeat(41), "", null]) {
+for (const malo of ["https://sitio-falso.com", "//sitio-falso.com", "javascript:alert(1)", "./../x", ".//sitio.com", "#a b", "#" + "x".repeat(41), "", null]) {
   assert.equal(limpiarDestino(malo), "./", String(malo));
 }
 console.log("validar.ts: todas las pruebas pasaron");
