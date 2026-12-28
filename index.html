@@ -15587,7 +15587,13 @@ async function rpmCargarPersonalArea(){
   const areaId = fv('rpm-area');
   const wrap = document.getElementById('rpm-personal-wrap');
   if (!areaId){ wrap.style.display='none'; return; }
-  const { data, error } = await sb.from('profiles').select('id,nombre,role').eq('area_id', areaId).eq('activo', true).order('nombre');
+  // 28-dic-2026: esto leía profiles directo con RLS — mismo bug que se corrigió el 22-dic
+  // para la Bandeja (personas_asignables_hallazgo): cualquier cuenta que no fuera Marco/RH
+  // solo veía SU PROPIA fila en profiles, así que a Raymundo (monitoreo) el selector le
+  // salía vacío en toda área que no fuera la suya, y en la suya solo aparecía él mismo.
+  // personas_asignables_reporte() es SECURITY DEFINER: ve a todos los elegibles del área
+  // sin toparse con esa RLS. Criterio (Marco, 28-dic-2026): gerente/supervisor del área.
+  const { data, error } = await sb.rpc('personas_asignables_reporte', { p_area_id: areaId });
   if (error){ toast(error.message,'error'); return; }
   RPM.personal = data || [];
   wrap.style.display = '';
