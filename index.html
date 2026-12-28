@@ -3135,6 +3135,7 @@ select.form-input option{background:var(--bg2)}
       </div>
     </div>
     <div class="modal-foot">
+      <button class="btn" id="pf-btn-general" style="margin-right:auto" onclick="irAGeneralDesdeFicha(PF_UNIDAD_ACTUAL)">Ver ficha general de la unidad →</button>
       <button class="btn" onclick="closeModal('modal-preventivo-ficha')">Cerrar</button>
     </div>
   </div>
@@ -16790,8 +16791,10 @@ async function renderPreventivoTabla(){
 // Abre la ficha de una unidad: llama al Edge Function (acción "estado") para traer el
 // cálculo recién hecho con telemetría real de Samsara — no se conforma con lo último
 // guardado en bg_preventivo_tareas, que puede llevar días sin refrescarse.
+let PF_UNIDAD_ACTUAL = null;
 async function abrirFichaPreventivo(unidadId){
   const u = PREV.unidades[unidadId]; if (!u) return;
+  PF_UNIDAD_ACTUAL = unidadId;
   document.getElementById('pf-titulo').textContent = `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim();
   document.getElementById('pf-subtitulo').textContent = 'Calculando con telemetría real de Samsara…';
   document.getElementById('pf-uso-real').textContent = '';
@@ -17201,6 +17204,22 @@ async function renderMantenimientoTabs(){
   else renderMantenimiento();
 }
 
+// Cruce General ⇄ Preventivo por unidad (28-dic-2026, pedido de Marco): desde la ficha de
+// preventivo de una unidad se puede saltar a su detalle de General (checklists, lavados,
+// solicitudes, registros) y viceversa, sin perder de vista de qué unidad se trata.
+function irAGeneralDesdeFicha(unidadId){
+  if (!unidadId) return;
+  closeModal('modal-preventivo-ficha');
+  MANT.sel = unidadId; // así renderMantenimiento() abre directo el detalle de esta unidad, no la lista
+  irMantTab('general');
+}
+async function irAPreventivoDesdeGeneral(unidadId){
+  if (!unidadId) return;
+  irMantTab('preventivo');
+  await renderPreventivo(); // asegura PREV.unidades poblado aunque el render de la pestaña aún no termine
+  abrirFichaPreventivo(unidadId);
+}
+
 async function renderMantenimiento(){
   const cont = document.getElementById('mant-body'); if (!cont) return;
   cont.innerHTML = skelCards(3);
@@ -17547,7 +17566,7 @@ function mantDetalleUnidad(){
   cont.innerHTML = mantTabsHtml() + `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn sm" onclick="mantVolver()">← Unidades</button>
       <div style="font-family:var(--head);font-weight:900;font-size:17px">${esc(u.bak)}</div><span style="font-size:12px;color:var(--text3)">Chofer: ${esc(e.chofer)}</span>
-      <button class="btn sm" style="margin-left:auto" onclick="mantBitacoraAbrir('${esc(u.id)}')">Bitácora</button>${puedePreventivo() ? `<button class="btn sm" onclick="mantRegistrar('${esc(u.id)}')">Registrar mantenimiento</button>` : ''}${currentUser.role === 'mantenimiento' ? '' : `<button class="btn sm primary" onclick="lavProgramar('${esc(u.id)}')">Programar lavado</button>`}</div>
+      <button class="btn sm" style="margin-left:auto" onclick="mantBitacoraAbrir('${esc(u.id)}')">Bitácora</button>${puedePreventivo() ? `<button class="btn sm" onclick="mantRegistrar('${esc(u.id)}')">Registrar mantenimiento</button><button class="btn sm" onclick="irAPreventivoDesdeGeneral('${esc(u.id)}')">Ver preventivo</button>` : ''}${currentUser.role === 'mantenimiento' ? '' : `<button class="btn sm primary" onclick="lavProgramar('${esc(u.id)}')">Programar lavado</button>`}</div>
     ${mantTitulo('Checklists')}<div style="display:flex;flex-direction:column;gap:10px">${inf.map(i => mantTarjetaInforme(i, true)).join('') || '<div class="empty-sub" style="padding:14px">Sin checklists todavía.</div>'}</div>
     ${mantTitulo('Cierres de día')}<div style="display:flex;flex-direction:column;gap:6px">${mantCierresUnidadHtml(u.id)}</div>
     ${mantTitulo('Lavados y evidencia')}<div style="display:flex;flex-direction:column;gap:10px">${lav.map(l => mantTarjetaLavado(l, true)).join('') || '<div class="empty-sub" style="padding:14px">Sin lavados programados.</div>'}</div>
