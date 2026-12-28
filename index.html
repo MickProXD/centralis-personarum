@@ -16661,8 +16661,8 @@ function prevDias(siguienteStr){
 }
 
 async function renderPreventivo(){
-  const cont = document.getElementById('prev-body'); if (!cont) return;
-  cont.innerHTML = skelCards(3);
+  const cont = document.getElementById('prev2-body'); if (!cont) return;
+  cont.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--text3)">Cargando…</td></tr>`;
   const [pv, uni] = await Promise.all([
     sb.from('bg_preventivos').select('*'),
     sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak')
