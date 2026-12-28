@@ -2174,16 +2174,30 @@ select.form-input option{background:var(--bg2)}
         <button class="btn primary ml" onclick="abrirAgregarPreventivo()">+ Agregar unidad al programa</button>
       </div>
       <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
-        <input type="text" class="form-input" id="prev-search" placeholder="🔎 Buscar unidad (BAK, marca, modelo)…" style="flex:1;min-width:200px" oninput="renderPreventivoLista()">
-        <select class="form-input" id="prev-sort" style="max-width:220px" onchange="renderPreventivoLista()">
-          <option value="estado">Ordenar por estado</option>
-          <option value="nombre">Nombre (BAK)</option>
-          <option value="reciente">Mantenimiento más reciente</option>
-          <option value="antiguo">Mantenimiento más antiguo</option>
-          <option value="proximo">Próximo servicio (más cercano)</option>
+        <input type="text" class="form-input" id="prev2-search" placeholder="🔎 Buscar unidad (BAK, marca, modelo)…" style="flex:1;min-width:200px" oninput="renderPreventivoTabla()">
+        <select class="form-input" id="prev2-filtro" style="max-width:220px" onchange="renderPreventivoTabla()">
+          <option value="">Todos los estatus</option>
+          <option value="vencido">Vencidas</option>
+          <option value="proximo">Próximas (≤15 días)</option>
+          <option value="en_tiempo">En tiempo</option>
+          <option value="sin_dato">Sin dato / fuera del programa</option>
         </select>
       </div>
-      <div id="prev-body"></div>
+      <div style="font-size:10.5px;color:var(--text3);margin-bottom:8px">Calendarización por tarea (aceite, filtros, transmisión/diferencial, refrigerante, hidráulico) — calculada con telemetría real de Samsara. Clic en una unidad para ver su ficha completa y confirmar un servicio.</div>
+      <div id="prev2-wrap" style="overflow-x:auto;border-radius:10px;border:1px solid var(--line,#e2e8e4)">
+        <table class="ftbl" id="prev2-tabla" style="width:100%;border-collapse:collapse;font-size:11.5px">
+          <thead><tr style="background:var(--surface2,#f3f6f4);text-align:left">
+            <th style="padding:8px 10px;position:sticky;left:0;background:var(--surface2,#f3f6f4)">Unidad</th>
+            <th style="padding:8px 10px">Tarea más urgente</th>
+            <th style="padding:8px 10px">Último realizado</th>
+            <th style="padding:8px 10px">Próximo estimado</th>
+            <th style="padding:8px 10px">Estatus</th>
+            <th style="padding:8px 10px">Fuente del dato</th>
+            <th style="padding:8px 10px">Uso real (Samsara)</th>
+          </tr></thead>
+          <tbody id="prev2-body"></tbody>
+        </table>
+      </div>
     </div>
 
     <div id="mant-pane-combustible">
@@ -3097,6 +3111,31 @@ select.form-input option{background:var(--bg2)}
     <div class="modal-foot">
       <button class="btn" onclick="closeModal('modal-preventivo')">Cancelar</button>
       <button class="btn primary" onclick="guardarPreventivo()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- FICHA DE PREVENTIVOS v2 (28-dic-2026) — calendarización por tarea con telemetría
+     real de Samsara; reemplaza, como pantalla de detalle, al modal-preventivo de arriba
+     para el flujo nuevo (ese modal sigue existiendo para quien edite bg_preventivos
+     directamente, pero ya no es el destino del clic en la tabla de Preventivo). -->
+<div class="overlay" id="modal-preventivo-ficha" onclick="if(event.target===this)closeModal('modal-preventivo-ficha')">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-head">
+      <div class="modal-title" id="pf-titulo">Ficha de preventivos</div>
+      <button class="modal-close" onclick="closeModal('modal-preventivo-ficha')"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div id="pf-subtitulo" style="font-size:11px;color:var(--text3);margin-bottom:10px"></div>
+      <div id="pf-uso-real" style="font-size:11px;color:var(--text2);background:var(--surface2,#f3f6f4);border-radius:8px;padding:8px 10px;margin-bottom:12px"></div>
+      <div id="pf-tareas"></div>
+      <div style="margin-top:16px;border-top:1px solid var(--line,#e2e8e4);padding-top:12px">
+        <div style="font-weight:700;font-size:11.5px;margin-bottom:6px">Ficha técnica</div>
+        <div id="pf-ficha" style="font-size:11px;color:var(--text2);line-height:1.6"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal('modal-preventivo-ficha')">Cerrar</button>
     </div>
   </div>
 </div>
@@ -16649,7 +16688,179 @@ async function renderPreventivo(){
   const agregarRow = document.getElementById('prev-agregar-row'); if (agregarRow) agregarRow.style.display = puedeEditar ? '' : 'none';
 
   renderPreventivoLista();
+  await renderPreventivoTabla();
   opBadges();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// MANTENIMIENTO PREVENTIVO v2 (28-dic-2026) — calendarización POR TAREA con
+// telemetría real de Samsara, a pedido de Marco (reemplaza, como pantalla
+// principal de esta pestaña, a la lista agrupada de arriba; bg_preventivos y
+// su sincronización con el calendario general NO se tocan — ver más abajo
+// cómo se mantienen al día solas). Tablas nuevas: bg_preventivo_tareas
+// (fecha/estatus calculado por tarea) y bg_preventivo_specs (ficha técnica de
+// referencia, investigada, por unidad). Cálculo real vía Edge Function
+// preventivo-tareas (acciones "estado" y "confirmar").
+// ═══════════════════════════════════════════════════════════════════
+const PREV2_TAREAS = ['aceite_motor', 'filtros', 'transmision_diferencial', 'refrigerante', 'hidraulico_fluido'];
+const PREV2_NOMBRES = {
+  aceite_motor: 'Cambio de aceite y filtro de motor',
+  filtros: 'Cambio de filtros de combustible y aire',
+  transmision_diferencial: 'Servicio de transmisión y diferencial',
+  refrigerante: 'Revisión y servicio de sistema de refrigeración',
+  hidraulico_fluido: 'Cambio de aceite y filtro hidráulico',
+};
+const PREV2_FUENTE_LBL = {
+  samsara_pm: '📡 Programa real de Samsara (aceite)',
+  samsara_uso: '📡 Ritmo real de uso (Samsara, 30 días)',
+  generico: '🗓️ Ciclo de calendario genérico (sin telemetría real aún)',
+};
+let PREV2 = { tareasPorUnidad:{} };
+
+function prev2EstatusTag(estatus){
+  const map = { vencido:['r','Vencido'], proximo:['a','Próximo'], en_tiempo:['g','En tiempo'], sin_dato:['b','Sin dato'] };
+  const [tag,lbl] = map[estatus] || map.sin_dato;
+  return `<span class="tag ${tag}">${lbl}</span>`;
+}
+
+async function renderPreventivoTabla(){
+  const tbody = document.getElementById('prev2-body'); if (!tbody) return;
+  tbody.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--text3)">Cargando…</td></tr>`;
+  const { data: tareas, error } = await sb.from('bg_preventivo_tareas').select('*');
+  if (error){ tbody.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--red)">${esc(error.message)}</td></tr>`; return; }
+  PREV2.tareasPorUnidad = {};
+  (tareas || []).forEach(t => { (PREV2.tareasPorUnidad[t.unidad_id] ||= []).push(t); });
+
+  const q = (document.getElementById('prev2-search')?.value || '').trim().toLowerCase();
+  const filtro = document.getElementById('prev2-filtro')?.value || '';
+
+  const filas = Object.keys(PREV.unidades)
+    .filter(uid => PREV.unidades[uid].estatus !== 'baja')
+    .map(uid => {
+      const u = PREV.unidades[uid];
+      const propias = (PREV2.tareasPorUnidad[uid] || []).filter(t => PREV2_TAREAS.includes(t.tarea_id));
+      // la "más urgente": la de menor dias_restantes (vencida primero); sin ninguna calculada → sin_dato
+      const conFecha = propias.filter(t => t.dias_restantes != null);
+      const peor = conFecha.length ? conFecha.reduce((a,b) => (a.dias_restantes <= b.dias_restantes ? a : b)) : null;
+      return { uid, u, peor };
+    })
+    .filter(f => {
+      if (q && !(`${f.u.bak} ${f.u.marca||''} ${f.u.modelo||''}`.toLowerCase().includes(q))) return false;
+      const est = f.peor ? f.peor.estatus : 'sin_dato';
+      if (filtro && est !== filtro) return false;
+      return true;
+    })
+    .sort((a,b) => {
+      const da = a.peor ? a.peor.dias_restantes : Infinity, db = b.peor ? b.peor.dias_restantes : Infinity;
+      if (da !== db) return da - db;
+      return a.u.bak.localeCompare(b.u.bak);
+    });
+
+  if (!filas.length){ tbody.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--text3)">Sin unidades que coincidan.</td></tr>`; return; }
+
+  tbody.innerHTML = filas.map(({ uid, u, peor }) => {
+    const detalle = peor?.detalle || {};
+    const uso = (detalle.km_dia != null || detalle.horas_dia != null)
+      ? `${detalle.km_dia != null ? Math.round(detalle.km_dia) + ' km/día' : '—'} · ${detalle.horas_dia != null ? detalle.horas_dia.toFixed(1) + ' hrs/día' : '—'}`
+      : '—';
+    return `<tr style="cursor:pointer;border-top:1px solid var(--line,#e2e8e4)" onclick="abrirFichaPreventivo('${uid}')">
+      <td style="padding:7px 10px;position:sticky;left:0;background:var(--surface,#fff);font-weight:700">${esc(u.bak)}<div style="font-weight:400;color:var(--text3);font-size:10.5px">${esc(u.marca||'')} ${esc(u.modelo||'')}</div></td>
+      <td style="padding:7px 10px">${peor ? esc(PREV2_NOMBRES[peor.tarea_id] || peor.tarea_id) : 'Sin tareas calculadas'}</td>
+      <td style="padding:7px 10px">${peor?.ultimo_realizado ? esc(peor.ultimo_realizado) : '—'}</td>
+      <td style="padding:7px 10px">${peor?.fecha_estimada_proxima ? esc(peor.fecha_estimada_proxima) + (peor.dias_restantes!=null ? ` (${peor.dias_restantes<0?'hace '+Math.abs(peor.dias_restantes):'en '+peor.dias_restantes} día${Math.abs(peor.dias_restantes)===1?'':'s'})` : '') : '—'}</td>
+      <td style="padding:7px 10px">${prev2EstatusTag(peor ? peor.estatus : 'sin_dato')}</td>
+      <td style="padding:7px 10px;font-size:10.5px;color:var(--text3)">${peor?.fuente ? esc(PREV2_FUENTE_LBL[peor.fuente] || peor.fuente) : '—'}</td>
+      <td style="padding:7px 10px;font-size:10.5px;color:var(--text3)">${esc(uso)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Abre la ficha de una unidad: llama al Edge Function (acción "estado") para traer el
+// cálculo recién hecho con telemetría real de Samsara — no se conforma con lo último
+// guardado en bg_preventivo_tareas, que puede llevar días sin refrescarse.
+async function abrirFichaPreventivo(unidadId){
+  const u = PREV.unidades[unidadId]; if (!u) return;
+  document.getElementById('pf-titulo').textContent = `${u.bak} — ${u.marca||''} ${u.modelo||''}`.trim();
+  document.getElementById('pf-subtitulo').textContent = 'Calculando con telemetría real de Samsara…';
+  document.getElementById('pf-uso-real').textContent = '';
+  document.getElementById('pf-tareas').innerHTML = skelCards(2);
+  document.getElementById('pf-ficha').innerHTML = '';
+  openModal('modal-preventivo-ficha');
+
+  const [{ data: specRow }, { data: estado, error }] = await Promise.all([
+    sb.from('bg_preventivo_specs').select('data').eq('unidad_id', unidadId).maybeSingle(),
+    sb.functions.invoke('preventivo-tareas', { body: { action:'estado', unidadId } }).then(r => r).catch(e => ({ data:null, error:e })),
+  ]);
+
+  if (error || !estado?.ok){
+    document.getElementById('pf-subtitulo').textContent = 'No se pudo consultar Samsara en este momento — mostrando el último dato guardado.';
+    const guardadas = (PREV2.tareasPorUnidad[unidadId] || []).filter(t => PREV2_TAREAS.includes(t.tarea_id));
+    renderFichaTareas(unidadId, guardadas.map(t => ({ tarea_id:t.tarea_id, nombre:PREV2_NOMBRES[t.tarea_id], ultimo_realizado:t.ultimo_realizado, fecha_estimada_proxima:t.fecha_estimada_proxima, dias_restantes:t.dias_restantes, estatus:t.estatus, fuente:t.fuente, detalle:t.detalle })), null);
+  } else {
+    document.getElementById('pf-subtitulo').textContent = 'Calculado ahora mismo con telemetría real de Samsara.';
+    renderFichaTareas(unidadId, estado.tareas, estado.uso_real_samsara);
+  }
+  renderFichaTecnica(specRow?.data);
+}
+
+function renderFichaTareas(unidadId, tareas, usoReal){
+  const cont = document.getElementById('pf-tareas'); if (!cont) return;
+  const usoDiv = document.getElementById('pf-uso-real');
+  if (usoReal && (usoReal.km_dia != null || usoReal.horas_dia != null)){
+    usoDiv.innerHTML = `<strong>Uso real (Samsara, 30 días):</strong> ${usoReal.km_dia != null ? Math.round(usoReal.km_dia) + ' km/día' : '—'} · ${usoReal.horas_dia != null ? usoReal.horas_dia.toFixed(1) + ' hrs motor/día' : '—'}`;
+  } else if (usoDiv) usoDiv.innerHTML = '';
+
+  const puedeEditar = typeof puedePreventivo === 'function' ? puedePreventivo() : false;
+  cont.innerHTML = (tareas || []).map(t => `
+    <div class="doc-row" style="flex-direction:column;align-items:stretch;gap:4px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="doc-name">${esc(t.nombre || t.tarea_id)}</div>
+        ${prev2EstatusTag(t.estatus)}
+      </div>
+      <div class="doc-meta">
+        Último realizado: ${t.ultimo_realizado ? esc(t.ultimo_realizado) : 'sin registro'} ·
+        Próximo estimado: ${t.fecha_estimada_proxima ? esc(t.fecha_estimada_proxima) : '—'}
+        ${t.dias_restantes != null ? ` (${t.dias_restantes<0?'hace '+Math.abs(t.dias_restantes):'en '+t.dias_restantes} día${Math.abs(t.dias_restantes)===1?'':'s'})` : ''}
+      </div>
+      <div class="doc-meta" style="font-size:10px">${t.fuente ? esc(PREV2_FUENTE_LBL[t.fuente] || t.fuente) : 'Sin suficiente dato para estimar — se necesita vincular la unidad en Samsara o registrar el primer servicio de esta tarea.'}</div>
+      ${puedeEditar ? `<button class="btn sm" style="align-self:flex-start;margin-top:2px" onclick="confirmarTareaPreventivo('${unidadId}','${t.tarea_id}', this)">✓ Confirmar servicio realizado hoy</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function renderFichaTecnica(data){
+  const cont = document.getElementById('pf-ficha'); if (!cont) return;
+  if (!data){ cont.textContent = 'Sin ficha técnica cargada para esta unidad.'; return; }
+  const m = data.motor || {};
+  cont.innerHTML = `
+    <div><strong>Motor:</strong> ${esc(m.label || '—')}</div>
+    ${m.aceite_motor ? `<div><strong>Aceite de motor:</strong> ${esc(m.aceite_motor)}</div>` : ''}
+    ${m.filtros ? `<div><strong>Filtros:</strong> ${esc(m.filtros)}</div>` : ''}
+    ${m.transmision ? `<div><strong>Transmisión:</strong> ${esc(m.transmision)}</div>` : ''}
+    ${m.diferencial ? `<div><strong>Diferencial:</strong> ${esc(m.diferencial)}</div>` : ''}
+    ${m.refrigerante ? `<div><strong>Refrigerante:</strong> ${esc(m.refrigerante)}</div>` : ''}
+    ${(data.hidraulicos||[]).map(h => `<div style="margin-top:6px"><strong>${esc(h.label)}</strong>${(h.puntos||[]).length ? '<ul style="margin:4px 0 0 18px;padding:0">' + h.puntos.map(p=>`<li>${esc(p)}</li>`).join('') + '</ul>' : ''}</div>`).join('')}
+  `;
+}
+
+// Confirma que la tarea se realizó HOY: la Edge Function toma km/hrs actuales de Samsara
+// (si no se le dan), guarda el servicio y recalcula el próximo con la misma metodología.
+async function confirmarTareaPreventivo(unidadId, tareaId, btn){
+  if (btn){ btn.disabled = true; btn.textContent = 'Guardando…'; }
+  try {
+    const { data, error } = await sb.functions.invoke('preventivo-tareas', { body: { action:'confirmar', unidadId, tareaId } });
+    if (error || !data?.ok){
+      toast(data?.error || data?.reason || 'No se pudo confirmar el servicio', 'error');
+      return;
+    }
+    const u = PREV.unidades[unidadId];
+    await audit('mantenimiento', `Preventivo confirmado: <strong>${esc(u?.bak||'')}</strong> — ${esc(data.nombre||tareaId)}`, 'g');
+    toast('Servicio confirmado — próximo recalculado', 'success');
+    await abrirFichaPreventivo(unidadId);
+    await renderPreventivoTabla();
+  } finally {
+    if (btn){ btn.disabled = false; btn.textContent = '✓ Confirmar servicio realizado hoy'; }
+  }
 }
 
 // Fila de una unidad en la lista de Preventivo — compartida entre la vista agrupada
