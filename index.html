@@ -16667,6 +16667,8 @@ async function renderPreventivo(){
     sb.from('bg_preventivos').select('*'),
     sb.from('unidades').select('id,bak,marca,modelo,estatus').order('bak')
   ]);
+  if (uni.error) console.error('[preventivo] error cargando unidades:', uni.error);
+  if (pv.error) console.error('[preventivo] error cargando bg_preventivos:', pv.error);
   PREV.unidades = {}; (uni.data || []).forEach(u => { PREV.unidades[u.id] = u; });
   PREV.rows = (pv.data || []).filter(r => PREV.unidades[r.unidad_id] && PREV.unidades[r.unidad_id].estatus !== 'baja');
 
@@ -16756,7 +16758,17 @@ async function renderPreventivoTabla(){
       return a.u.bak.localeCompare(b.u.bak);
     });
 
-  if (!filas.length){ tbody.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--text3)">Sin unidades que coincidan.</td></tr>`; return; }
+  if (!filas.length){
+    const totalUnidades = Object.keys(PREV.unidades).length;
+    const totalTareas = (tareas || []).length;
+    const msg = totalUnidades === 0
+      ? `Sin unidades que coincidan. (No se pudieron cargar las unidades — revisa la consola del navegador o recarga la página.)`
+      : (totalTareas === 0
+          ? `Sin unidades que coincidan. (Se cargaron ${totalUnidades} unidades pero 0 tareas calculadas — puede ser un problema de permisos de lectura sobre bg_preventivo_tareas.)`
+          : `Sin unidades que coincidan con ese filtro.`);
+    tbody.innerHTML = `<tr><td colspan="7" style="padding:14px;color:var(--text3)">${esc(msg)}</td></tr>`;
+    return;
+  }
 
   tbody.innerHTML = filas.map(({ uid, u, peor }) => {
     const detalle = peor?.detalle || {};
