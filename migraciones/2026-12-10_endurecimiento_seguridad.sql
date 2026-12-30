@@ -3,7 +3,7 @@
 -- Proyecto Supabase: Bioambientalistik
 --
 -- QUÉ ES: un lote de cambios a la base de datos que cierra los huecos
--- encontrados en la revisión del 10-dic (y los del 18 al 25-dic, secciones 7 a 9;
+-- encontrados en la revisión del 10-dic (y los del 18 al 30-dic, secciones 7 a 10;
 -- el hueco de la sección 7 ya lo cerró Marco el 21-dic, queda refuerzo).
 -- NO cambia ninguna regla de
 -- roles que ya funciona (asistencias, salud, Bio-Bono, bancarios, etc.
@@ -413,6 +413,51 @@ create trigger publicaciones_autor_fijo
   before update on public.publicaciones
   for each row execute function public.publicaciones_autor_fijo();
 
+-- ---------------------------------------------------------------------
+-- 10) Funciones que se podían llamar SIN iniciar sesión (agregado 30-dic-2026).
+--
+--    Supabase da permiso de ejecutar a "anon" (cualquiera con la dirección
+--    pública, sin sesión) en cada función nueva. La sección 1 ya se lo quita
+--    a las funciones de Score. Estas otras, hechas del 22 al 28-dic, también
+--    quedaron abiertas. La más delicada es personas_direccion_activa: a
+--    cualquiera sin sesión le regresa los identificadores de las cuentas
+--    activas de Dirección. Las demás revisan el rol por dentro y a alguien
+--    sin sesión no le dan nada, pero no tiene caso dejarlas abiertas.
+--
+--    La app solo las usa con sesión iniciada (rol "authenticated"), que
+--    sigue igual. Ninguna regla de tablas (RLS) las usa, así que quitarle el
+--    permiso a "anon" no cambia ninguna otra consulta.
+-- ---------------------------------------------------------------------
+revoke execute on function public.personas_direccion_activa() from public, anon;
+revoke execute on function public.personas_asignables_hallazgo() from public, anon;
+revoke execute on function public.personas_asignables_reporte(uuid) from public, anon;
+revoke execute on function public.directorio_basico() from public, anon;
+revoke execute on function public.monitoreo_crear_reporte(text, text, uuid, text, uuid, uuid[], uuid[]) from public, anon;
+revoke execute on function public.monitoreo_crear_reporte(text, text, uuid, text, uuid, uuid[], uuid[], text[]) from public, anon;
+revoke execute on function public.monitoreo_marcar_reporte(uuid, text) from public, anon;
+revoke execute on function public.monitoreo_kpi_reporte_destinatario(uuid) from public, anon;
+revoke execute on function public.tickets_ti_crear(text, text, text[]) from public, anon;
+revoke execute on function public.tickets_ti_decidir(uuid, text, text, date, uuid) from public, anon;
+revoke execute on function public.tickets_ti_marcar_atendido(uuid) from public, anon;
+-- Los usuarios con sesión las siguen pudiendo llamar (se confirma explícito):
+grant execute on function public.personas_direccion_activa() to authenticated;
+grant execute on function public.personas_asignables_hallazgo() to authenticated;
+grant execute on function public.personas_asignables_reporte(uuid) to authenticated;
+grant execute on function public.directorio_basico() to authenticated;
+grant execute on function public.monitoreo_crear_reporte(text, text, uuid, text, uuid, uuid[], uuid[]) to authenticated;
+grant execute on function public.monitoreo_crear_reporte(text, text, uuid, text, uuid, uuid[], uuid[], text[]) to authenticated;
+grant execute on function public.monitoreo_marcar_reporte(uuid, text) to authenticated;
+grant execute on function public.monitoreo_kpi_reporte_destinatario(uuid) to authenticated;
+grant execute on function public.tickets_ti_crear(text, text, text[]) to authenticated;
+grant execute on function public.tickets_ti_decidir(uuid, text, text, date, uuid) to authenticated;
+grant execute on function public.tickets_ti_marcar_atendido(uuid) to authenticated;
+--
+-- Fuera de esta migración (es un ajuste del panel de Supabase, no SQL):
+-- "Protección contra contraseñas filtradas" (Authentication > Attack
+-- Protection / Leaked password protection) está APAGADA. Al prenderla,
+-- Supabase rechaza contraseñas nuevas que ya aparecieron en filtraciones
+-- públicas. No afecta a quien ya tiene contraseña hasta que la cambie.
+
 commit;
 
 -- =====================================================================
@@ -447,4 +492,6 @@ commit;
 -- drop function if exists public.publicaciones_autor_fijo();
 -- alter table public.publicaciones drop constraint if exists publicaciones_apollo_coherente;
 -- (publicaciones_insert y publicaciones_ins_she se restauran con su texto del 24-dic)
+-- grant execute on function public.personas_direccion_activa() to anon;
+-- (igual para las demás funciones de la sección 10, si hiciera falta)
 -- commit;
