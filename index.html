@@ -2041,6 +2041,32 @@ html.pre-auth body > :not(#login-screen):not(#carga-sesion):not(#toast-cont):not
         <div id="eq-resumen" style="margin-bottom:12px"></div>
         <div class="panel"><div id="eq-lista" style="padding:6px 14px 12px"></div></div>
       </div>
+
+      <!-- Pestaña "Foráneo" (31-dic-2026, pedido de Marco): personal operativo foráneo de alta
+           rotación, sin cuenta propia (sería "muy sobrado"). El supervisor/gerente operativo da de
+           alta "cupos" con solo un nombre (se renombran al cambiar la persona, sin perder el
+           historial ya capturado) y registra el check-in/check-out mostrando el celular: el
+           trabajador se toma una selfie (cámara frontal) y firma en pantalla — ambas evidencias
+           son obligatorias (ver políticas RLS asistencias_foraneo_insert/_update). RH/Dirección ven
+           aquí los registros de todo el personal foráneo, marcados con el sitio que corresponda, y
+           ajustan la puntualidad manualmente caso por caso al cerrar la semana (no hay horario
+           automático para alguien sin expediente de Personal). -->
+      <div id="asis-pane-foraneo">
+        <div id="for-admin" style="display:none;margin-bottom:14px">
+          <div class="panel" style="padding:14px">
+            <div class="row" style="margin-bottom:10px">
+              <div style="font-family:var(--head);font-weight:800;font-size:13px">Mi personal foráneo</div>
+              <button class="btn sm primary ml" onclick="abrirNuevoForaneo()">＋ Agregar cupo</button>
+            </div>
+            <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Da de alta un cupo por cada persona foránea que supervises. Si esa persona cambia, renombra el cupo — no pierdes el historial ya registrado.</div>
+            <div id="for-roster"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="ph-title" id="for-hist-title">Registros de personal foráneo</div></div>
+          <div id="for-historial" style="padding:6px 14px 12px"></div>
+        </div>
+      </div>
     </div>
 
     <!-- MI ASISTENCIA — registro propio validado por red y ubicación de la sede -->
@@ -11966,8 +11992,13 @@ async function renderUnidadDocs(){
   if (!u || currentUser.role === 'chofer') return;
   await cargarDocumentosEntidad('unidad', u.id);
   const esOp = currentUser.role === 'chofer';
-  const tipos = ['Póliza de seguro','Verificación vehicular','Tarjeta de circulación','Tenencia','TAG','Revista de transporte'];
-  const OPC_UNI = ['Tenencia','TAG','Revista de transporte'];
+  // 31-dic-2026 (Marco): se agrega "Verificación físico-mecánica" como tipo de documento propio,
+  // separado de "Verificación vehicular" (que aquí se usa para la verificación de emisiones). Las
+  // unidades con placa estatal no la requieren (Criterios del Excel de vigencias: "No aplica"), así
+  // que se marca opcional aquí y NO se agrega a los conteos de cumplimiento obligatorio de flota
+  // (renderCompliance/dashboard), que son para los 3 documentos que sí aplican a todas las unidades.
+  const tipos = ['Póliza de seguro','Verificación vehicular','Verificación físico-mecánica','Tarjeta de circulación','Tenencia','TAG','Revista de transporte'];
+  const OPC_UNI = ['Verificación físico-mecánica','Tenencia','TAG','Revista de transporte'];
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   document.getElementById('unidad-docs').innerHTML = tipos.map(tipo=>{
     const key = `unidad-${u.id}-${tipo}`;
@@ -12825,7 +12856,7 @@ function openSubirDoc(ctx){
   currentDocCtx = ctx;
   const tipos = ctx==='colab' ?
     ['Licencia de conducir','Alta IMSS','Identificación oficial','Comprobante de domicilio','Examen médico','Otro'] :
-    ['Póliza de seguro','Verificación vehicular','Tarjeta de circulación','Tenencia','TAG','Revista de transporte','Otro'];
+    ['Póliza de seguro','Verificación vehicular','Verificación físico-mecánica','Tarjeta de circulación','Tenencia','TAG','Revista de transporte','Otro'];
   document.getElementById('sd-tipo').innerHTML = tipos.map(t=>`<option>${t}</option>`).join('');
   document.getElementById('subir-doc-title').textContent = ctx==='colab' ? 'Subir documento — colaborador' : 'Subir documento — unidad';
   document.getElementById('sd-ut').textContent = 'Seleccionar PDF';
@@ -13177,9 +13208,14 @@ function asisDetalleLlegada(reg, colabId, fechaStr){
 // solo". Mismo patrón que mantTabsDisponibles()/renderMantenimientoTabs().
 // ═══════════════════════════════════════════════════════════════════
 let ASIS_TAB = { tab:'semana' };
+// 31-dic-2026: quién puede operar personal foráneo (dar de alta cupos y registrar su
+// check-in/check-out) vs. quién solo revisa los registros (RH/Dirección, ver renderForaneo()).
+function puedeForaneo(){ return !!currentUser && ['supervisor','supervisor_regional'].includes(currentUser.role); }
+function puedeVerForaneo(){ return puedeForaneo() || (!!currentUser && ['rh','direccion_ceo'].includes(currentUser.role)); }
 function asisTabsDisponibles(){
   const p = caps().pages, t = [['semana','Semana']];
   if (p.includes('equipoasis')) t.push(['equipo','Equipo']);
+  if (puedeVerForaneo()) t.push(['foraneo','Foráneo']);
   return t;
 }
 function irAsisTab(tab){ ASIS_TAB.tab = tab; nav('asistencias', null); }
@@ -13191,11 +13227,12 @@ async function renderAsistenciaTabs(){
     tabsEl.innerHTML = tabs.length > 1 ? segHTML(tabs, ASIS_TAB.tab, k => `irAsisTab('${k}')`) : '';
     requestAnimationFrame(segSync);
   }
-  ['semana','equipo'].forEach(k => {
+  ['semana','equipo','foraneo'].forEach(k => {
     const el = document.getElementById('asis-pane-' + k);
     if (el) el.style.display = (k === ASIS_TAB.tab) ? '' : 'none';
   });
   if (ASIS_TAB.tab === 'equipo') renderEquipoAsistencia();
+  else if (ASIS_TAB.tab === 'foraneo') renderForaneo();
   else renderAsistencias();
 }
 async function renderAsistencias(){
@@ -17367,7 +17404,12 @@ function mantTarjetaLavado(l, ger){
   const esTolva = !!l.tolva_id, nombre = esTolva ? 'Tolva ' + (l.tolva_numero || '') : mantUni(l.unidad_id);
   const cuando = l.fecha_programada === hoy ? '<span class="tag b">Hoy</span>' : (l.fecha_programada < hoy && l.estado === 'pendiente' ? '<span class="tag r">Vencido</span>' : '');
   const abierto = ['pendiente', 'incumplido'].includes(l.estado);
-  const yo = abierto && ((!ger && l.chofer_user === currentUser.userId) || (ger && esTolva));
+  // 31-dic-2026 (Marco): antes, un supervisor/gerente operativo solo podía subir las fotos de
+  // un lavado de TOLVA ("ger && esTolva"); un lavado de UNIDAD (camión) solo lo podía subir el
+  // chofer asignado, y si ese chofer aún no tenía cuenta en la plataforma (caso real: BAK-33)
+  // quedaba bloqueado sin remedio. Ahora "ger" puede subir las fotos de cualquier lavado,
+  // de unidad o de tolva, igual que ya podía hacerlo con las de tolva.
+  const yo = abierto && ((!ger && l.chofer_user === currentUser.userId) || ger);
   const slots = LAV_SLOTS.map(([k, t, d], idx) => {
     const p = l['foto_' + k], b = p ? AV.blobs['mant/' + p] : null;
     const previo = idx === 0 || l['foto_' + LAV_SLOTS[idx - 1][0]];
@@ -17710,7 +17752,7 @@ function lavProgramar(unidadId){
     finCampo('Fecha', 'lv-fecha', 'date', hoyLocal(), `min="${hoyLocal()}"`) +
     finSelect('Repetir', 'lv-rep', [['1', 'Solo esta fecha'], ['w4', 'Cada semana (4 veces)'], ['q4', 'Cada 15 días (4 veces)']], '1') +
     finArea('Indicaciones (opcional)', 'lv-notas', '') +
-    '<div style="font-size:11px;color:var(--text3)">El chofer deberá subir 3 fotos: cómo llega el camión, durante el lavado y ya lavado. Si no las sube a tiempo baja su score.</div>',
+    '<div style="font-size:11px;color:var(--text3)">El chofer deberá subir 3 fotos: cómo llega el camión, durante el lavado y ya lavado. Si no las sube a tiempo baja su score. Si el chofer aún no tiene cuenta en la plataforma, el supervisor o el gerente operativo también pueden subirlas.</div>',
     async () => {
       const f = fv('lv-fecha'); if (!f) return finErr('Elige la fecha');
       const rep = fv('lv-rep'), n = rep === '1' ? 1 : 4, paso = rep === 'q4' ? 15 : 7, filas = [];
@@ -19228,7 +19270,7 @@ function descargarAuditoria(){
    ═══════════════════════════════════════════════════════════════════ */
 const TZ_MX = 'America/Mexico_City';
 const DIAS_LBL = { 1:'L', 2:'M', 3:'X', 4:'J', 5:'V', 6:'S', 7:'D' };
-const TIPO_ASIS_LBL = { P:'Presente', F:'Falta', FJ:'Falta justificada', V:'Vacaciones', I:'Incapacidad', VI:'Visita' };
+const TIPO_ASIS_LBL = { P:'Presente', F:'Falta', FJ:'Falta justificada', V:'Vacaciones', I:'Incapacidad', VI:'Visita', PF:'Foráneo' };
 const EST_ASIS = { puntual:{ txt:'Puntual', cls:'g' }, precaucion:{ txt:'Precaución', cls:'warn' }, retardo:{ txt:'Retardo', cls:'r' } };
 function hoyLocal(){ return new Date().toLocaleDateString('en-CA', { timeZone:TZ_MX }); }
 function fmtHora(iso){ return iso ? new Date(iso).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', timeZone:TZ_MX }) : '—'; }
@@ -19434,6 +19476,176 @@ async function guardarVisita(){
     closeModal('modal-visita-asis');
     renderMiAsistencia();
   } catch(e){ say(e.message || 'No se pudo registrar'); } finally { btn.disabled = false; }
+}
+
+/* ── Personal foráneo (31-dic-2026, pedido de Marco): personal operativo foráneo de alta
+   rotación, sin cuenta propia en Bio-centralis (sería "muy sobrado" para ellos). El supervisor/
+   gerente operativo da de alta "cupos" manuales con solo un nombre (y opcionalmente una nota de
+   sitio en texto libre, mientras no exista una sede formal) — ver asisTabsDisponibles() y la
+   pestaña "Foráneo" dentro de Asistencias. El check-in/check-out se hace mostrándole el celular
+   al trabajador: se toma una selfie con la cámara frontal (camaraTomar(..., 'user')) y firma en
+   pantalla (mismo patrón de canvas que sheEntregarEpp/guardarFirmaSemana) — ambas evidencias son
+   obligatorias porque lo exigen las políticas RLS asistencias_foraneo_insert/_update. Un registro
+   por día por cupo (upsert onConflict 'fecha,personal_foraneo_id'), igual patrón que
+   guardarVisita(). RH/Dirección ven aquí todos los registros marcados con su sitio, y ajustan la
+   puntualidad manualmente caso por caso al cerrar la semana, porque no hay horario automático
+   para alguien sin expediente de Personal (lo pidió Marco así: "caso por caso, manual"). */
+let FOR = { roster:[], hist:[] };
+function abrirNuevoForaneo(){
+  finModal('Nuevo cupo de personal foráneo',
+    finCampo('Nombre de la persona', 'nf-nombre', 'text', '', 'maxlength="120" placeholder="Nombre completo"')
+    + finCampo('Sitio / zona (opcional, texto libre)', 'nf-sitio', 'text', '', 'maxlength="120" placeholder="Ej. Tijuana — ruta norte"'),
+    async () => {
+      const nombre = fv('nf-nombre').trim();
+      if (nombre.length < 2) return finErr('Escribe el nombre de la persona');
+      const { error } = await sb.from('personal_foraneo').insert({ nombre, sitio_nota: fv('nf-sitio').trim() || null, supervisor_id: currentUser.userId });
+      if (error) return finErr(error.message);
+      toast('Cupo creado', 'success');
+      registrarEvento('foraneo_alta', 'asistencia');
+      renderForaneo();
+    }, 'Crear cupo');
+}
+function abrirRenombrarForaneo(id){
+  const p = FOR.roster.find(x => x.id === id); if (!p) return;
+  finModal('Renombrar cupo',
+    finCampo('Nombre de la persona', 'nf-nombre2', 'text', p.nombre, 'maxlength="120"')
+    + finCampo('Sitio / zona (opcional)', 'nf-sitio2', 'text', p.sitio_nota || '', 'maxlength="120"'),
+    async () => {
+      const nombre = fv('nf-nombre2').trim();
+      if (nombre.length < 2) return finErr('Escribe el nombre de la persona');
+      const { error } = await sb.from('personal_foraneo').update({ nombre, sitio_nota: fv('nf-sitio2').trim() || null, actualizado_en:new Date().toISOString() }).eq('id', id);
+      if (error) return finErr(error.message);
+      toast('Cupo actualizado', 'success');
+      renderForaneo();
+    }, 'Guardar');
+}
+async function darDeBajaForaneo(id){
+  if (!confirm('¿Dar de baja este cupo? Ya no podrás registrar nuevas asistencias con él, pero el historial ya capturado se conserva.')) return;
+  const { error } = await sb.from('personal_foraneo').update({ activo:false }).eq('id', id);
+  if (error){ toast(error.message, 'error'); return; }
+  toast('Cupo dado de baja', 'success');
+  renderForaneo();
+}
+async function renderForaneo(){
+  const adminBox = document.getElementById('for-admin'), rosterEl = document.getElementById('for-roster');
+  const histTitle = document.getElementById('for-hist-title'), histEl = document.getElementById('for-historial');
+  if (!adminBox) return;
+  const esGestor = puedeForaneo(), esRevisor = ['rh','direccion_ceo'].includes(currentUser.role);
+  adminBox.style.display = esGestor ? '' : 'none';
+  histTitle.textContent = esRevisor ? 'Registros de todo el personal foráneo' : 'Mis registros de personal foráneo';
+  if (esGestor){
+    rosterEl.innerHTML = skelLines(2);
+    const hoy = hoyLocal();
+    const [{ data: roster, error: e1 }, { data: hoyRows }] = await Promise.all([
+      sb.from('personal_foraneo').select('*').eq('supervisor_id', currentUser.userId).order('activo', { ascending:false }).order('nombre'),
+      sb.from('asistencias').select('*').eq('fecha', hoy).not('personal_foraneo_id', 'is', null)
+    ]);
+    if (e1) toast('Error cargando personal foráneo: ' + e1.message, 'error');
+    FOR.roster = roster || [];
+    const hoyPorCupo = {}; (hoyRows||[]).forEach(r => { hoyPorCupo[r.personal_foraneo_id] = r; });
+    rosterEl.innerHTML = FOR.roster.length ? FOR.roster.map(p => {
+      const site = p.site_id ? DB.sites.find(s => s.id === p.site_id) : null;
+      const lugar = site ? site.nombre : (p.sitio_nota || 'Sin sitio asignado');
+      const reg = hoyPorCupo[p.id];
+      let accion;
+      if (!p.activo) accion = `<span class="tag" style="color:var(--text3)">De baja</span>`;
+      else if (!reg || !reg.hora_entrada) accion = `<button class="btn sm primary" onclick="forRegistrar('${p.id}','entrada')">Registrar entrada</button>`;
+      else if (!reg.hora_salida) accion = `<button class="btn sm primary" onclick="forRegistrar('${p.id}','salida')">Registrar salida</button>`;
+      else accion = `<span class="tag g">Jornada completa</span>`;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
+        <div style="flex:1;min-width:160px">
+          <div style="font-weight:700;font-size:13px">${esc(p.nombre)}</div>
+          <div style="font-size:11px;color:var(--text3)">${esc(lugar)}${reg?.hora_entrada ? ' · entrada ' + fmtHora(reg.hora_entrada) : ''}${reg?.hora_salida ? ' · salida ' + fmtHora(reg.hora_salida) : ''}</div>
+        </div>
+        ${accion}
+        ${p.activo ? `<button class="btn sm" onclick="abrirRenombrarForaneo('${p.id}')">Renombrar</button><button class="btn sm danger" onclick="darDeBajaForaneo('${p.id}')">Dar de baja</button>` : ''}
+      </div>`;
+    }).join('') : '<div class="empty-sub" style="padding:10px 0">Aún no tienes cupos de personal foráneo. Agrega uno con "＋ Agregar cupo".</div>';
+  }
+  histEl.innerHTML = skelLines(2);
+  const { data: hist, error } = await sb.from('asistencias').select('*, personal_foraneo(nombre,site_id,sitio_nota,activo)').not('personal_foraneo_id', 'is', null).order('fecha', { ascending:false }).limit(40);
+  if (error){ histEl.innerHTML = '<div class="empty-sub" style="padding:10px 0">' + esc(error.message) + '</div>'; return; }
+  FOR.hist = hist || [];
+  histEl.innerHTML = FOR.hist.length ? FOR.hist.map(r => {
+    const pf = r.personal_foraneo || {};
+    const site = pf.site_id ? DB.sites.find(s => s.id === pf.site_id) : null;
+    const lugar = site ? site.nombre : (pf.sitio_nota || 'Sin sitio');
+    const est = r.estado_puntualidad ? EST_ASIS[r.estado_puntualidad] : null;
+    const editor = esRevisor ? `<select class="form-input" style="width:auto;font-size:12px" onchange="forAjustarPuntualidad('${r.id}', this.value)">
+        <option value="">Puntualidad…</option>
+        ${Object.keys(EST_ASIS).map(k => `<option value="${k}" ${r.estado_puntualidad === k ? 'selected' : ''}>${EST_ASIS[k].txt}</option>`).join('')}
+      </select>` : '';
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;flex-wrap:wrap">
+      <div style="width:90px">${fmtFechaCorta(r.fecha)}</div>
+      <div style="flex:1;min-width:140px">
+        <strong>${esc(r.foraneo_nombre || pf.nombre || 'Foráneo')}</strong> <span class="tag m" style="margin-left:4px">Foráneo · ${esc(lugar)}</span><br>
+        <span style="color:var(--text2)">${fmtHora(r.hora_entrada)} – ${fmtHora(r.hora_salida)}</span>
+      </div>
+      ${est ? `<span class="tag ${est.cls}">${est.txt}</span>` : ''}
+      ${editor}
+    </div>`;
+  }).join('') : '<div class="empty-sub" style="padding:10px 0">Aún no hay registros de personal foráneo.</div>';
+}
+async function forAjustarPuntualidad(asistenciaId, estado){
+  const { error } = await sb.from('asistencias').update({ estado_puntualidad: estado || null }).eq('id', asistenciaId);
+  if (error){ toast(error.message, 'error'); return; }
+  toast('Puntualidad actualizada', 'success');
+  registrarEvento('foraneo_puntualidad_ajustada', 'asistencia');
+}
+async function forRegistrar(personalForaneoId, tipo){
+  const p = FOR.roster.find(x => x.id === personalForaneoId); if (!p) return;
+  const selfie = await camaraTomar(`Selfie de ${tipo} — ${p.nombre}`, hoyLocal(), 'user');
+  if (!selfie) return;
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<div class="panel" style="max-width:420px;width:100%;padding:16px">
+    <div style="font-family:var(--head);font-weight:800;font-size:13px;margin-bottom:10px">Firma de ${esc(p.nombre)}</div>
+    <canvas id="for-firma" width="600" height="200" style="width:100%;height:160px;border:1px solid var(--border);border-radius:8px;background:#fff;display:block"></canvas>
+    <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
+      <button class="btn sm" id="for-firma-borrar" type="button">Borrar firma</button>
+      <button class="btn sm" id="for-firma-cancelar" type="button">Cancelar</button>
+      <button class="btn sm primary" id="for-firma-ok" type="button">Guardar</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  sheFirmaInit('for-firma');
+  const cerrar = () => ov.remove();
+  ov.querySelector('#for-firma-borrar').onclick = () => sheFirmaLimpiar('for-firma');
+  ov.querySelector('#for-firma-cancelar').onclick = cerrar;
+  ov.querySelector('#for-firma-ok').onclick = async () => {
+    const c = document.getElementById('for-firma');
+    if (!c._firmado){ toast('Pide la firma antes de guardar', 'error'); return; }
+    const okBtn = ov.querySelector('#for-firma-ok'); okBtn.disabled = true;
+    try {
+      const firmaBlob = await sheFirmaBlob('for-firma');
+      const hoy = hoyLocal();
+      const selfiePath = `${currentUser.userId}/foraneo-${personalForaneoId}-${hoy}-${tipo}.jpg`;
+      const firmaPath = `foraneo/${personalForaneoId}/${hoy}-${tipo}.png`;
+      const [upSelfie, upFirma] = await Promise.all([
+        sb.storage.from('asistencias').upload(selfiePath, selfie, { contentType:'image/jpeg', upsert:true }),
+        sb.storage.from('firmas').upload(firmaPath, firmaBlob, { contentType:'image/png', upsert:true })
+      ]);
+      if (upSelfie.error) throw new Error(upSelfie.error.message);
+      if (upFirma.error) throw new Error(upFirma.error.message);
+      const ahora = new Date().toISOString();
+      let error;
+      if (tipo === 'entrada'){
+        ({ error } = await sb.from('asistencias').upsert({
+          fecha:hoy, personal_foraneo_id:personalForaneoId, colaborador_id:null, origen:'foraneo', tipo:'PF',
+          foraneo_nombre:p.nombre, hora_entrada:ahora, hora_salida:null,
+          foraneo_selfie_entrada:selfiePath, foraneo_firma_entrada:firmaPath
+        }, { onConflict:'fecha,personal_foraneo_id' }));
+      } else {
+        ({ error } = await sb.from('asistencias').update({
+          hora_salida:ahora, foraneo_selfie_salida:selfiePath, foraneo_firma_salida:firmaPath
+        }).eq('fecha', hoy).eq('personal_foraneo_id', personalForaneoId));
+      }
+      if (error) throw new Error(error.message);
+      toast(tipo === 'entrada' ? 'Entrada registrada' : 'Salida registrada', 'success');
+      registrarEvento(tipo === 'entrada' ? 'foraneo_entrada' : 'foraneo_salida', 'asistencia');
+      cerrar();
+      renderForaneo();
+    } catch(e){ toast(e.message || 'No se pudo registrar', 'error'); okBtn.disabled = false; }
+  };
 }
 
 /* ── Horarios (RH modifica; Dirección solo consulta) ── */
@@ -19936,7 +20148,11 @@ function rtUbicacion(){
   });
 }
 /* Cámara en vivo: no existe selector de archivos ni galería. La foto lleva fecha, hora, folio y ubicación impresas. */
-function camaraTomar(titulo, sello){
+// Cambio (foráneo): se agrega el parámetro opcional `facingMode` (por defecto 'environment', cámara trasera,
+// igual que antes) para poder pedir la cámara frontal ('user') en la selfie de check-in/check-out del personal
+// foráneo. Las dos llamadas existentes (rtLlegue, rtTomarFotoSlot) no pasan este argumento, así que siguen
+// usando la cámara trasera exactamente como antes — este cambio es aditivo, no las modifica.
+function camaraTomar(titulo, sello, facingMode){
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#000;display:flex;flex-direction:column;color:#fff';
@@ -19960,7 +20176,7 @@ function camaraTomar(titulo, sello){
       c.toBlob(b => { blob = b; img.src = URL.createObjectURL(b); vid.style.display = 'none'; img.style.display = ''; vistaPrevia(); }, 'image/jpeg', 0.82);
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ msg.textContent = 'Este dispositivo o navegador no permite usar la cámara. No se puede continuar sin la foto.'; bar.append(btn('Cerrar', '', () => cerrar(null))); return; }
-    navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' } }, audio:false }).then(st => { stream = st; vid.srcObject = st; vistaCamara(); })
+    navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal: facingMode || 'environment' } }, audio:false }).then(st => { stream = st; vid.srcObject = st; vistaCamara(); })
       .catch(() => { msg.textContent = 'Permite el acceso a la cámara para tomar la foto. No se puede continuar sin ella.'; bar.append(btn('Cerrar', '', () => cerrar(null))); });
   });
 }
