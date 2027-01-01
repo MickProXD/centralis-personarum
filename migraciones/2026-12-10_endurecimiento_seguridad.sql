@@ -3,7 +3,7 @@
 -- Proyecto Supabase: Bioambientalistik
 --
 -- QUÉ ES: un lote de cambios a la base de datos que cierra los huecos
--- encontrados en la revisión del 10-dic (y los del 18 al 30-dic, secciones 7 a 10;
+-- encontrados en la revisión del 10-dic (y los del 18-dic al 1-ene, secciones 7 a 11;
 -- el hueco de la sección 7 ya lo cerró Marco el 21-dic, queda refuerzo).
 -- NO cambia ninguna regla de
 -- roles que ya funciona (asistencias, salud, Bio-Bono, bancarios, etc.
@@ -298,6 +298,7 @@ create or replace function public.asistencias_visita_protege()
 as $function$
 begin
   if new.tipo is distinct from 'VI'
+     or new.colaborador_id is null  -- registros de personal foráneo: los cuida la sección 11
      or (select auth.uid()) is null
      or public.is_direccion()
      or public.tiene_permiso_modulo('asistencias', 'lectura_escritura') then
@@ -335,13 +336,50 @@ update storage.buckets
        allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
  where id = 'asistencias';
 
+-- ACTUALIZADO 1-ene-2027: desde el 31-dic este bucket también guarda la selfie del
+-- personal foráneo, que sube el supervisor del cupo. Por eso también puede subir quien
+-- tiene cupos foráneos a su cargo (o el sitio del cupo). La función auxiliar
+-- public.asistencias_puede_subir_foto() junta las dos reglas.
+create or replace function public.asistencias_puede_subir_foto()
+ returns boolean
+ language sql
+ stable
+ security definer
+ set search_path to 'public'
+as $function$
+  select public.tiene_permiso_modulo('visita_asistencia', 'lectura')
+      or exists (
+        select 1 from public.personal_foraneo pf
+        where pf.activo
+          and (pf.supervisor_id = (select auth.uid()) or public.owns_site(pf.site_id))
+      )
+$function$;
+revoke execute on function public.asistencias_puede_subir_foto() from public, anon;
+grant execute on function public.asistencias_puede_subir_foto() to authenticated;
+
 drop policy if exists storage_asistencias_ins on storage.objects;
 create policy storage_asistencias_ins on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'asistencias'
     and (storage.foldername(name))[1] = ((select auth.uid())::text)
-    and (select public.tiene_permiso_modulo('visita_asistencia', 'lectura'))
+    and (select public.asistencias_puede_subir_foto())
+  );
+
+-- La app sube la selfie foránea con "upsert" (reemplazar si ya existe). Supabase pide
+-- además permiso de UPDATE para eso, y este bucket no tenía ninguno; sin él, un segundo
+-- intento del mismo día puede fallar. Solo se permite dentro de la carpeta propia.
+drop policy if exists storage_asistencias_upd on storage.objects;
+create policy storage_asistencias_upd on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'asistencias'
+    and (storage.foldername(name))[1] = ((select auth.uid())::text)
+  )
+  with check (
+    bucket_id = 'asistencias'
+    and (storage.foldername(name))[1] = ((select auth.uid())::text)
+    and (select public.asistencias_puede_subir_foto())
   );
 
 -- ---------------------------------------------------------------------
@@ -458,6 +496,107 @@ grant execute on function public.tickets_ti_marcar_atendido(uuid) to authenticat
 -- Supabase rechaza contraseñas nuevas que ya aparecieron en filtraciones
 -- públicas. No afecta a quien ya tiene contraseña hasta que la cambie.
 
+-- ---------------------------------------------------------------------
+-- 11) Asistencia del personal foráneo (agregado 1-ene-2027).
+--
+--    El 31-dic entró el registro de asistencia del personal foráneo sin
+--    cuenta: el supervisor del cupo toma la selfie y la firma en la entrada
+--    y en la salida. Las reglas de la tabla ya piden selfie y firma, pero
+--    dejaban que el supervisor, fuera de la app, pusiera la fecha y las
+--    horas que quisiera (por ejemplo, registrar días pasados, o cambiar la
+--    hora de entrada de un día ya cerrado). Eso choca con la regla de Marco:
+--    la asistencia solo la modifica Dirección.
+--
+--    Qué se hace (la app ya trabaja así, no cambia nada para ella):
+--      - Al registrar la entrada: la fecha tiene que ser HOY (hora de México)
+--        y la hora de entrada es la hora real del servidor.
+--      - Al registrar la salida: la hora de salida es la hora real; lo de la
+--        entrada (fecha, cupo, nombre, hora, selfie y firma) no se puede
+--        cambiar; y una salida ya registrada no se vuelve a cambiar.
+--      - Además, al editar, el cupo tiene que seguir siendo de quien edita
+--        (antes solo se revisaba antes del cambio).
+--    Dirección y quien tiene permiso de escritura de Asistencias no pasan
+--    por esta revisión. Hoy hay 0 cupos y 0 registros foráneos.
+-- ---------------------------------------------------------------------
+create or replace function public.asistencias_foraneo_protege()
+ returns trigger
+ language plpgsql
+ set search_path to 'public'
+as $function$
+declare
+  v_hoy date := (now() at time zone 'America/Mexico_City')::date;
+begin
+  if new.personal_foraneo_id is null
+     and (tg_op = 'INSERT' or old.personal_foraneo_id is null) then
+    return new;  -- no es un registro foráneo
+  end if;
+  if (select auth.uid()) is null
+     or public.is_direccion()
+     or public.tiene_permiso_modulo('asistencias', 'lectura_escritura') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.fecha is distinct from v_hoy then
+      raise exception 'La entrada del personal foráneo solo se registra el mismo día';
+    end if;
+    new.hora_entrada := now();
+    new.hora_salida := null;
+    new.capturado_por := (select auth.uid());
+    return new;
+  end if;
+
+  -- UPDATE: lo de la entrada queda como estaba.
+  new.fecha := old.fecha;
+  new.personal_foraneo_id := old.personal_foraneo_id;
+  new.colaborador_id := old.colaborador_id;
+  new.foraneo_nombre := old.foraneo_nombre;
+  new.tipo := old.tipo;
+  new.origen := old.origen;
+  new.hora_entrada := old.hora_entrada;
+  new.foraneo_selfie_entrada := old.foraneo_selfie_entrada;
+  new.foraneo_firma_entrada := old.foraneo_firma_entrada;
+  new.estado_puntualidad := old.estado_puntualidad;
+  new.minutos_retraso := old.minutos_retraso;
+  if old.hora_salida is not null then
+    -- La salida ya se registró: no se vuelve a cambiar.
+    new.hora_salida := old.hora_salida;
+    new.foraneo_selfie_salida := old.foraneo_selfie_salida;
+    new.foraneo_firma_salida := old.foraneo_firma_salida;
+  elsif new.hora_salida is not null then
+    new.hora_salida := now();
+  end if;
+  return new;
+end $function$;
+revoke execute on function public.asistencias_foraneo_protege() from public, anon, authenticated;
+
+drop trigger if exists asistencias_foraneo_protege on public.asistencias;
+create trigger asistencias_foraneo_protege
+  before insert or update on public.asistencias
+  for each row execute function public.asistencias_foraneo_protege();
+
+-- Al editar, el cupo tiene que seguir siendo de quien edita.
+alter policy asistencias_foraneo_update on public.asistencias
+  using (
+    personal_foraneo_id is not null
+    and exists (
+      select 1 from public.personal_foraneo pf
+      where pf.id = personal_foraneo_id
+        and (pf.supervisor_id = (select auth.uid()) or public.owns_site(pf.site_id))
+    )
+  )
+  with check (
+    personal_foraneo_id is not null
+    and hora_entrada is not null
+    and foraneo_selfie_salida is not null
+    and foraneo_firma_salida is not null
+    and exists (
+      select 1 from public.personal_foraneo pf
+      where pf.id = personal_foraneo_id
+        and (pf.supervisor_id = (select auth.uid()) or public.owns_site(pf.site_id))
+    )
+  );
+
 commit;
 
 -- =====================================================================
@@ -494,4 +633,8 @@ commit;
 -- (publicaciones_insert y publicaciones_ins_she se restauran con su texto del 24-dic)
 -- grant execute on function public.personas_direccion_activa() to anon;
 -- (igual para las demás funciones de la sección 10, si hiciera falta)
+-- drop trigger if exists asistencias_foraneo_protege on public.asistencias;
+-- drop function if exists public.asistencias_foraneo_protege();
+-- drop policy if exists storage_asistencias_upd on storage.objects;
+-- (asistencias_foraneo_update y storage_asistencias_ins se restauran con su texto del 31-dic)
 -- commit;
