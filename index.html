@@ -865,6 +865,10 @@ select.form-input option{background:var(--bg2)}
   .content{padding:14px 12px calc(78px + env(safe-area-inset-bottom))}
   .metrics.c5,.metrics.c4,.metrics.c3{grid-template-columns:repeat(2,1fr)}
   .grid2,.grid2r{grid-template-columns:1fr}
+  /* 2-ene-2027: a .cfg-grid (Configuración → Datos de la empresa + paneles) se le
+     olvidó entrar aquí — en móvil seguía intentando 2 columnas fijas (1fr 1fr) y
+     el panel izquierdo quedaba aplastado casi sin espacio (vista reportada por Marco). */
+  .cfg-grid{grid-template-columns:1fr}
   .panel:has(.ftbl-hdr),.panel:has(.atbl-hdr),.panel:has(.asis-grid){overflow-x:auto}
   .ftbl-hdr,.ftbl-row{min-width:640px}.atbl-hdr,.atbl-row{min-width:540px}.asis-grid{min-width:580px}
   .overlay{padding:8px}
