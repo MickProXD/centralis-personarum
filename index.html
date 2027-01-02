@@ -869,6 +869,15 @@ select.form-input option{background:var(--bg2)}
      olvidó entrar aquí — en móvil seguía intentando 2 columnas fijas (1fr 1fr) y
      el panel izquierdo quedaba aplastado casi sin espacio (vista reportada por Marco). */
   .cfg-grid{grid-template-columns:1fr}
+  /* 2-ene-2027: mismo reporte de Marco — arreglado el ancho de .cfg-grid, pero las filas
+     de .doc-row (Solicitudes de cuenta, Tickets de TI, listas de documentos/usuarios, etc.)
+     seguían empujando la página más ancha que la pantalla: un correo o texto largo sin
+     espacios (p.ej. "antoninemesis96@gmail.com") no tiene dónde partirse, así que el hijo
+     flex:1 que lo contiene nunca se encoge por debajo de ese ancho mínimo. min-width:0 le
+     quita ese piso al hijo flex, y overflow-wrap permite partir la palabra larga si hace falta. */
+  .doc-row{flex-wrap:wrap}
+  .doc-row>div{min-width:0}
+  .doc-name,.doc-meta{overflow-wrap:anywhere}
   .panel:has(.ftbl-hdr),.panel:has(.atbl-hdr),.panel:has(.asis-grid){overflow-x:auto}
   .ftbl-hdr,.ftbl-row{min-width:640px}.atbl-hdr,.atbl-row{min-width:540px}.asis-grid{min-width:580px}
   .overlay{padding:8px}
